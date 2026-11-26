@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <title>RIFTFALL · GPverse</title>
+  <meta name="theme-color" content="#05080f">
+  <meta name="application-name" content="RIFTFALL">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="RIFTFALL">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <!-- GPverse · RIFTFALL · versione in js/version.js -->
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="css/style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <canvas id="scena"></canvas>
+
+  <!-- TITOLO -->
+  <section id="titolo" class="schermata">
+    <div class="titolo-box">
+      <div class="gp-badge"><span>GP</span>verse</div>
+      <h1>RIFTFALL</h1>
+      <p class="sottotitolo">Il mare si è aperto. Qualcuno deve chiuderlo.</p>
+      <div class="menu">
+        <button id="btn-continua" class="btn primario">Continua</button>
+        <button id="btn-nuova" class="btn">Nuova partita</button>
+        <button id="btn-versioni" class="btn secondario">Storia delle versioni</button>
+      </div>
+    </div>
+    <div class="versione-label"></div>
+  </section>
+
+  <!-- CREAZIONE PERSONAGGIO -->
+  <section id="creazione" class="schermata">
+    <div class="pannello-creazione">
+      <h2>Crea il tuo cadetto</h2>
+      <label>Nome<input id="cr-nome" maxlength="24" placeholder="Il tuo nome" autocomplete="off"></label>
+      <div class="campo"><span>Sesso</span>
+        <div id="cr-sesso" class="toggle"><button data-v="m">Maschio</button><button data-v="f">Femmina</button></div>
+      </div>
+      <label>Età <em id="cr-eta-v"></em><input id="cr-eta" type="range" min="18" max="60" step="1"></label>
+      <label>Altezza <em id="cr-altezza-v"></em><input id="cr-altezza" type="range" min="0.86" max="1.14" step="0.01"></label>
+      <label>Corporatura <em id="cr-corpo-v"></em><input id="cr-corpo" type="range" min="0.75" max="1.4" step="0.01"></label>
+      <div class="campo"><span>Pelle</span><div id="cr-pelle" class="swatches"></div></div>
+      <label>Capelli<select id="cr-stile"></select></label>
+      <div class="campo"><span>Colore capelli</span><div id="cr-colcapelli" class="swatches"></div></div>
+      <label>Passato<select id="cr-passato"></select></label>
+      <div class="azioni">
+        <button id="cr-indietro" class="btn secondario">Indietro</button>
+        <button id="cr-conferma" class="btn primario">Entra in accademia</button>
+      </div>
+    </div>
+    <div class="versione-label"></div>
+  </section>
+
+  <!-- INTRO -->
+  <section id="intro" class="schermata">
+    <p id="intro-testo"></p>
+    <small class="tocca">tocca per continuare</small>
+  </section>
+
+  <!-- GIOCO (base) -->
+  <section id="gioco" class="schermata">
+    <button id="btn-menu" class="btn-menu" title="Menu">☰</button>
+    <div class="gp-mini"><span>GP</span>verse</div>
+    <div class="versione-label"></div>
+  </section>
+
+  <!-- COMBATTIMENTO -->
+  <section id="combattimento" class="schermata">
+    <div class="gp-mini"><span>GP</span>verse</div>
+    <div class="versione-label"></div>
+  </section>
+
+  <!-- DIALOGO -->
+  <div id="dialogo" class="overlay basso">
+    <div class="dlg">
+      <div id="dlg-ritratto"></div>
+      <div class="dlg-corpo">
+        <div class="dlg-testa"><b id="dlg-nome"></b><span id="dlg-ruolo"></span></div>
+        <p id="dlg-testo"></p>
+        <div id="dlg-scelte" class="scelte"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SIMULATORE -->
+  <div id="simulatore" class="overlay">
+    <div class="finestra">
+      <h2>Capsula del simulatore</h2>
+      <p>Esegui il test di compatibilità neurale, poi scegli il copilota. Simpatia e connessione sono due cose diverse.</p>
+      <button id="sim-test" class="btn">Esegui test di compatibilità</button>
+      <div id="sim-lista" class="lista-cand"></div>
+      <button id="sim-chiudi" class="btn secondario">Esci</button>
+    </div>
+  </div>
+
+  <!-- RISULTATI -->
+  <div id="risultati" class="overlay">
+    <div class="finestra">
+      <h2 id="ris-titolo"></h2>
+      <div id="ris-dati" class="ris-dati"></div>
+      <div id="ris-commenti" class="ris-commenti"></div>
+      <button id="ris-continua" class="btn primario">Torna alla base</button>
+    </div>
+  </div>
+
+  <!-- VERSIONI -->
+  <div id="versioni" class="overlay">
+    <div class="finestra">
+      <h2>Storia delle versioni</h2>
+      <div id="lista-versioni"></div>
+      <button id="chiudi-versioni" class="btn secondario">Chiudi</button>
+    </div>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
