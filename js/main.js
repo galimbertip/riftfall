@@ -3,7 +3,7 @@
 // ============================================================
 import * as THREE from 'three';
 import { VERSIONE, STORIA_VERSIONI } from './version.js';
-import { PERSONAGGI, DIALOGHI, BATTUTE_RIPETUTE, PASSATI } from './data.js';
+import { PERSONAGGI, DIALOGHI, BATTUTE_RIPETUTE, PASSATI, ALTRE_CONVERSAZIONI, ALTRE_BATTUTE, NOMI_KAIJU, CITTA } from './data.js';
 import { creaFigura } from './figure.js';
 import { Base } from './base.js';
 import { Combattimento } from './combat.js';
@@ -40,11 +40,24 @@ function salva() { try { localStorage.setItem(CHIAVE, JSON.stringify(gioco)); } 
 function carica() { try { const s = localStorage.getItem(CHIAVE); return s ? JSON.parse(s) : null; } catch (e) { return null; } }
 
 function nuovoGioco(giocatore) {
-  const rapporti = {};
+  return aggiornaSalvataggio({ versione: VERSIONE, giocatore, giorno: 1, rapporti: {}, carriera: { eroe: 0, gloria: 0, traditore: 0 }, simulazioni: [], copilota: null });
+}
+
+// porta i salvataggi delle versioni precedenti al formato attuale
+function aggiornaSalvataggio(g) {
+  g.rapporti = g.rapporti || {};
   for (const [id, p] of Object.entries(PERSONAGGI)) {
-    rapporti[id] = { sim: p.simpatia ?? 50, con: p.connessione ?? 0, parlato: false, testato: false, sospetto: 0 };
+    const r = g.rapporti[id] = g.rapporti[id] || { sim: p.simpatia ?? 50, con: p.connessione ?? 0, testato: false, sospetto: 0 };
+    if (r.conv === undefined) r.conv = r.parlato ? 1 : 0;
+    delete r.parlato;
+    r.parlatoOggi = r.parlatoOggi || false;
   }
-  return { versione: VERSIONE, giocatore, giorno: 1, rapporti, carriera: { eroe: 0, gloria: 0, traditore: 0 }, simulazioni: [], copilota: null };
+  const def = { fase: 'accademia', azioni: AZIONI_GIORNO, fondi: 0, vittorieSim: 0, missioni: [], morti: [], allarme: false,
+    patto: false, complice: null, kaijuAbbattuti: 0, missioneCorrente: null, robot: { hp: 100, pugni: 0, corazza: 0, reattore: 0 } };
+  for (const [k, v] of Object.entries(def)) if (g[k] === undefined) g[k] = v;
+  if (g.vittorieSim === 0 && g.simulazioni.length) g.vittorieSim = g.simulazioni.filter(x => x.vittoria).length;
+  g.versione = VERSIONE;
+  return g;
 }
 
 // testo al maschile/femminile: "{pronto|pronta}"
@@ -53,6 +66,7 @@ const genere = t => t.replace(/\{([^|}]*)\|([^}]*)\}/g, (_, m, f) => (gioco && g
 // ---------- schermate ----------
 function mostra(id) { document.querySelectorAll('.schermata').forEach(s => s.classList.toggle('attiva', s.id === id)); }
 
+function titolo_() { titolo(); }
 function titolo() {
   mostra('titolo');
   cambiaScena(new Combattimento(renderer, { demo: true }));
@@ -66,7 +80,7 @@ $('#btn-nuova').onclick = () => {
 function confirmaSovrascrittura() {
   return window.confirm('Esiste già una partita salvata. Iniziarne una nuova la cancella. Continuare?');
 }
-$('#btn-continua').onclick = () => { gioco = carica(); if (gioco) vaiBase(); };
+$('#btn-continua').onclick = () => { const g = carica(); if (g) { gioco = aggiornaSalvataggio(g); salva(); vaiBase(); } };
 $('#btn-versioni').onclick = () => {
   $('#lista-versioni').innerHTML = STORIA_VERSIONI.map(v =>
     `<div class="voce-versione"><h3>${v.versione} <small>${v.data}</small></h3><ul>${v.note.map(n => `<li>${n}</li>`).join('')}</ul></div>`).join('');
@@ -178,11 +192,53 @@ function intro() {
 
 // ---------- base ----------
 let base = null;
+const AZIONI_GIORNO = 3;
+const VITTORIE_DIPLOMA = 3;
+
 function vaiBase() {
   mostra('gioco');
-  base = new Base(renderer, gioco.giocatore, { onParla: parla, onSimulatore: apriSimulatore, statoGioco: () => gioco });
+  base = new Base(renderer, gioco.giocatore, {
+    onParla: parla, onPunto: punto, statoGioco: () => gioco,
+    visibile: id => !gioco.morti.includes(id) && (id !== 'predicatore' || gioco.carriera.traditore >= 3 || gioco.patto),
+    info: infoBase
+  });
   cambiaScena(base);
 }
+
+function infoBase() {
+  const pallini = '●'.repeat(gioco.azioni) + '○'.repeat(Math.max(0, AZIONI_GIORNO - gioco.azioni));
+  if (gioco.fase === 'accademia') {
+    return `<b>ACCADEMIA · GIORNO ${gioco.giorno} · AZIONI ${pallini}</b><span>${gioco.azioni > 0
+      ? `Parla, allenati in sala sparring o entra nel simulatore. Simulazioni vinte: ${gioco.vittorieSim}/${VITTORIE_DIPLOMA} per il diploma.`
+      : 'Azioni finite per oggi: entra nel simulatore o vai a dormire.'}</span>`;
+  }
+  const cop = gioco.copilota ? PERSONAGGI[gioco.copilota].nome.split(' ')[0] : 'nessuno';
+  return `<b>PILOTA · GIORNO ${gioco.giorno} · AZIONI ${pallini}</b><span>Fondi ${gioco.fondi} · Robot ${gioco.robot.hp}% · Copilota: ${cop}${gioco.allarme ? ' · <em class="allarme">ALLARME KAIJU: vai in sala comando!</em>' : ''}</span>`;
+}
+function aggiornaInfo() { if (base) base.aggiornaInfo(); }
+
+function usaAzione() {
+  if (gioco.azioni <= 0) { toast('Sei a pezzi. Per oggi basta: vai a dormire.', 'neg'); return false; }
+  gioco.azioni--; aggiornaInfo(); return true;
+}
+
+function nuovoGiorno(testo) {
+  gioco.giorno++;
+  gioco.azioni = AZIONI_GIORNO;
+  for (const r of Object.values(gioco.rapporti)) r.parlatoOggi = false;
+  if (gioco.fase === 'pilota' && !gioco.allarme) gioco.allarme = gioco.giorno % 2 === 0 || Math.random() < 0.35;
+  salva();
+  toast(testo || `Giorno ${gioco.giorno}.${gioco.allarme ? ' Suona l\'allarme kaiju!' : ''}`, gioco.allarme ? 'neg' : '');
+}
+
+// ---------- finestra generica ----------
+function finestra(html, collega) {
+  if (base) base.pausa = true;
+  $('#gen-box').innerHTML = html;
+  $('#generico').classList.add('vis');
+  if (collega) collega($('#gen-box'));
+}
+function chiudiFinestra() { $('#generico').classList.remove('vis'); if (base) base.pausa = false; aggiornaInfo(); salva(); }
 
 // ---------- dialoghi ----------
 function ritrattoHtml(id) {
@@ -192,38 +248,48 @@ function ritrattoHtml(id) {
   return `<div class="ritratto" data-iniziali="${iniziali}"><img src="ritratti/ritratto_${n}.jpg" alt="" onerror="this.remove()"></div>`;
 }
 
-function parla(id) {
-  const r = gioco.rapporti[id];
-  base.pausa = true;
+const conversazioni = id => [DIALOGHI[id], ...(ALTRE_CONVERSAZIONI[id] || [])].filter(Boolean);
+const battuta = id => BATTUTE_RIPETUTE[id] || ALTRE_BATTUTE[id] || '...';
+
+// mostra un dialogo (nodi con scelte); alla fine chiama fine()
+function dialogo(id, conv, fine) {
+  if (base) base.pausa = true;
   const box = $('#dialogo'); box.classList.add('vis');
   const p = PERSONAGGI[id];
   $('#dlg-ritratto').innerHTML = ritrattoHtml(id);
   $('#dlg-nome').textContent = p.nome;
   $('#dlg-ruolo').textContent = p.ruolo;
-  const chiudi = () => { box.classList.remove('vis'); base.pausa = false; salva(); };
-
-  if (r.parlato) {
-    $('#dlg-testo').textContent = genere(BATTUTE_RIPETUTE[id]);
-    $('#dlg-scelte').innerHTML = '<button>Ciao.</button>';
-    $('#dlg-scelte button').onclick = chiudi;
-    return;
-  }
-  const d = DIALOGHI[id];
+  const chiudi = () => { box.classList.remove('vis'); if (base) base.pausa = false; salva(); aggiornaInfo(); fine && fine(); };
   const nodo = k => {
-    const n = d.nodi[k];
+    const n = conv.nodi[k];
     $('#dlg-testo').textContent = genere(n.testo);
     const sc = $('#dlg-scelte'); sc.innerHTML = '';
     n.scelte.forEach(s => {
       const b = document.createElement('button'); b.textContent = genere(s.t);
       b.onclick = () => {
         applica(id, s.eff);
-        if (s.fine) { r.parlato = true; chiudi(); }
-        else nodo(s.vai);
+        if (s.esegui) { box.classList.remove('vis'); s.esegui(); return; }
+        if (s.fine) chiudi(); else nodo(s.vai);
       };
       sc.appendChild(b);
     });
   };
-  nodo(d.inizio);
+  nodo(conv.inizio);
+}
+
+function parla(id) {
+  const r = gioco.rapporti[id];
+  if (id === 'gus' && gioco.fase === 'pilota' && r.conv >= 1) { apriOfficina(); return; }
+  const lista = conversazioni(id);
+  const prossima = lista[r.conv];
+  const disponibile = prossima && !r.parlatoOggi && (!prossima.quando || prossima.quando(gioco));
+  if (disponibile && gioco.azioni > 0) {
+    usaAzione();
+    dialogo(id, prossima, () => { r.conv++; r.parlatoOggi = true; salva(); });
+    return;
+  }
+  const fineGiornata = disponibile && gioco.azioni <= 0;
+  dialogo(id, { inizio: 'a', nodi: { a: { testo: fineGiornata ? 'Sei stanco morto. Ne parliamo domani, va bene?' : battuta(id), scelte: [{ t: 'Ciao.', fine: true }] } } });
 }
 
 function applica(id, eff = {}) {
@@ -231,6 +297,7 @@ function applica(id, eff = {}) {
   if (eff.sim) { r.sim = clamp(r.sim + eff.sim, 0, 100); reazione(id, eff.sim); }
   if (eff.con) r.con = clamp(r.con + eff.con, 0, 100);
   for (const k of ['eroe', 'gloria', 'traditore']) if (eff[k]) gioco.carriera[k] += eff[k];
+  if (eff.patto) gioco.patto = true;
 }
 
 function reazione(id, d) {
@@ -241,84 +308,303 @@ function reazione(id, d) {
 
 function toast(t, cls = '') {
   const e = document.createElement('div'); e.className = 'toast ' + cls; e.textContent = t;
-  document.body.appendChild(e); setTimeout(() => e.remove(), 2200);
+  document.body.appendChild(e); setTimeout(() => e.remove(), 2600);
 }
 
-// ---------- simulatore: test di compatibilità e scelta copilota ----------
+// ---------- punti della base ----------
+function punto(id) {
+  if (id === '_sim') apriSimulatore();
+  else if (id === '_sparring') apriSparring();
+  else if (id === '_comando') apriComando();
+  else if (id === '_dormitorio') {
+    finestra(`<h2>Dormitorio</h2><p>${gioco.azioni > 0 ? `Ti restano ${gioco.azioni} azioni. ` : ''}Vuoi chiudere la giornata?</p>
+      <div class="riga-btn"><button class="btn secondario" data-a="no">Non ancora</button><button class="btn primario" data-a="si">Dormi</button></div>`, b => {
+      b.querySelector('[data-a=no]').onclick = chiudiFinestra;
+      b.querySelector('[data-a=si]').onclick = () => { chiudiFinestra(); nuovoGiorno(); aggiornaInfo(); };
+    });
+  }
+}
+
+const cadettiVivi = () => Object.entries(PERSONAGGI).filter(([id, p]) => p.cadetto && !gioco.morti.includes(id));
 const fascia = v => v >= 70 ? 'Alta' : v >= 45 ? 'Media' : 'Bassa';
-function apriSimulatore() {
-  base.pausa = true;
-  const box = $('#simulatore'); box.classList.add('vis');
-  const disegna = () => {
-    const cadetti = Object.entries(PERSONAGGI).filter(([, p]) => p.cadetto);
-    $('#sim-lista').innerHTML = cadetti.map(([id, p]) => {
-      const r = gioco.rapporti[id];
-      const con = r.testato ? `<span class="val">${fascia(r.con)} · ${Math.round(r.con)}%</span>` : '<span class="val ignoto">da testare</span>';
-      return `<div class="cand">
-        ${ritrattoHtml(id)}
-        <div class="cand-info"><b>${p.nome}</b>
-          <div class="riga"><span>Simpatia</span><div class="mini"><i style="width:${r.sim}%"></i></div></div>
-          <div class="riga"><span>Connessione</span>${con}</div>
-        </div>
-        <button data-id="${id}" class="scegli">Copilota</button></div>`;
-    }).join('');
-    $('#sim-lista').querySelectorAll('.scegli').forEach(b => b.onclick = () => avviaCombattimento(b.dataset.id));
-  };
-  $('#sim-test').onclick = () => {
-    for (const [id, p] of Object.entries(PERSONAGGI)) if (p.cadetto) gioco.rapporti[id].testato = true;
-    salva(); disegna(); toast('Test di compatibilità completato.', 'pos');
-  };
-  $('#sim-chiudi').onclick = () => { box.classList.remove('vis'); base.pausa = false; };
-  disegna();
+
+function schedaCadetto(id, bottone) {
+  const p = PERSONAGGI[id], r = gioco.rapporti[id];
+  const con = r.testato ? `<span class="val">${fascia(r.con)} · ${Math.round(r.con)}%</span>` : '<span class="val ignoto">da testare</span>';
+  return `<div class="cand">${ritrattoHtml(id)}
+    <div class="cand-info"><b>${p.nome}${gioco.copilota === id ? ' <small class="tag-cop">copilota</small>' : ''}</b>
+      <div class="riga"><span>Simpatia</span><div class="mini"><i style="width:${r.sim}%"></i></div></div>
+      <div class="riga"><span>Connessione</span>${con}</div>
+    </div>${bottone ? `<button data-id="${id}" class="scegli">${bottone}</button>` : ''}</div>`;
 }
 
-function avviaCombattimento(id) {
-  $('#simulatore').classList.remove('vis');
+function apriSparring() {
+  if (gioco.azioni <= 0) { toast('Niente più azioni oggi.', 'neg'); return; }
+  finestra(`<h2>Sala sparring</h2><p>Allenarti con un cadetto alza la connessione neurale. Se non vi sopportate, però, finisce in rissa. Costa 1 azione.</p>
+    <div class="lista-cand">${cadettiVivi().map(([id]) => schedaCadetto(id, 'Allenati')).join('')}</div>
+    <button class="btn secondario" data-a="esci">Esci</button>`, b => {
+    b.querySelector('[data-a=esci]').onclick = chiudiFinestra;
+    b.querySelectorAll('.scegli').forEach(x => x.onclick = () => {
+      const id = x.dataset.id, r = gioco.rapporti[id], nome = PERSONAGGI[id].nome.split(' ')[0];
+      usaAzione();
+      const gCon = Math.round(3 + Math.random() * 4 + (r.sim >= 60 ? 2 : 0));
+      r.con = clamp(r.con + gCon, 0, 100);
+      if (r.sim < 30 && Math.random() < 0.5) { r.sim = clamp(r.sim - 4, 0, 100); toast(`Con ${nome} finisce quasi in rissa. Però la connessione sale.`, 'neg'); }
+      else { r.sim = clamp(r.sim + 3, 0, 100); toast(`Buon allenamento con ${nome}. Vi capite meglio.`, 'pos'); }
+      chiudiFinestra();
+    });
+  });
+}
+
+// ---------- simulatore ----------
+function apriSimulatore() {
+  finestra(`<h2>Capsula del simulatore</h2>
+    <p>Esegui il test di compatibilità, poi scegli con chi entrare. Il simulatore occupa il resto della giornata. Qui non si muore.</p>
+    <button class="btn" data-a="test">Esegui test di compatibilità</button>
+    <div class="lista-cand">${cadettiVivi().map(([id]) => schedaCadetto(id, 'Copilota')).join('')}</div>
+    <button class="btn secondario" data-a="esci">Esci</button>`, b => {
+    b.querySelector('[data-a=esci]').onclick = chiudiFinestra;
+    b.querySelector('[data-a=test]').onclick = () => {
+      for (const [id] of cadettiVivi()) gioco.rapporti[id].testato = true;
+      salva(); toast('Test di compatibilità completato.', 'pos'); apriSimulatore();
+    };
+    b.querySelectorAll('.scegli').forEach(x => x.onclick = () => { $('#generico').classList.remove('vis'); combatti(x.dataset.id, { simulazione: true }); });
+  });
+}
+
+function combatti(id, extra) {
   const r = gioco.rapporti[id], p = PERSONAGGI[id];
-  gioco.copilota = id;
   mostra('combattimento');
   cambiaScena(new Combattimento(renderer, {
-    simulazione: true,
     copilota: { id, nome: p.nome, connessione: r.con, simpatia: r.sim },
-    onFine: ris => risultati(id, ris)
+    ...extra,
+    onFine: ris => extra.reale ? risultatiMissione(id, ris, extra) : risultatiSimulazione(id, ris)
   }));
+  base = null;
 }
 
-function risultati(id, ris) {
-  const r = gioco.rapporti[id], p = PERSONAGGI[id], nome = p.nome.split(' ')[0];
+function aggiornaRapporto(id, ris) {
+  const r = gioco.rapporti[id];
   for (const k of ['eroe', 'gloria', 'traditore']) gioco.carriera[k] += ris.carriera[k];
   r.sim = clamp(r.sim + ris.copilota.sim, 0, 100);
   r.con = clamp(r.con + ris.copilota.con, 0, 100);
   r.sospetto = clamp(r.sospetto + ris.copilota.sospetto, 0, 100);
-  gioco.simulazioni.push({ giorno: gioco.giorno, copilota: id, ...ris });
+}
 
-  const commenti = [];
-  if (ris.vittoria) {
-    if (ris.citta < 25) commenti.push(['Marisol', 'Città quasi intatta. Così si combatte, ' + genere('{cadetto|cadetta}') + '.']);
-    else if (ris.citta > 60) commenti.push(['Marisol', 'Hai vinto. E hai raso al suolo mezzo quartiere. In una missione vera, sono famiglie.']);
-    if (ris.plasma > 0) commenti.push(['Gus', ris.plasma > 1 ? 'Due colpi al plasma in un simulatore? Ti piace il botto, eh.' : 'Bel colpo al plasma. Occhio a dove miri.']);
-  } else commenti.push(['Marisol', 'Robot distrutto. In una missione vera saresti morto. Di nuovo, domani.']);
+function commentiCopilota(id, ris, commenti) {
+  const nome = PERSONAGGI[id].nome.split(' ')[0], r = gioco.rapporti[id];
   if (ris.sganciato > 0) commenti.push([nome, r.sospetto > 30 ? "Ti sei staccato apposta. L'ho sentito nella testa. Perché?" : 'Il Drift è saltato... strano. Problemi tecnici?']);
   else if (ris.sincroniaMax >= 100) commenti.push([nome, 'Quando siamo arrivati al massimo... ti ho sentito. Davvero.']);
+}
 
-  $('#ris-titolo').textContent = ris.vittoria ? 'SIMULAZIONE SUPERATA' : 'SIMULAZIONE FALLITA';
-  $('#ris-titolo').className = ris.vittoria ? 'ok' : 'ko';
+function mostraRisultati(titolo, ok, ris, commenti, extraDati, avanti) {
+  $('#ris-titolo').textContent = titolo;
+  $('#ris-titolo').className = ok ? 'ok' : 'ko';
   $('#ris-dati').innerHTML = `
     <div><span>Durata</span><b>${ris.tempo} s</b></div>
     <div><span>Sincronia massima</span><b>${ris.sincroniaMax}%</b></div>
     <div><span>Danni alla città</span><b>${ris.citta}%</b></div>
     <div><span>Artigli spezzati</span><b>${ris.artigliRotti}/2</b></div>
     <div><span>Schivate perfette</span><b>${ris.schivate}</b></div>
-    <div><span>Colpi subiti</span><b>${ris.colpiSubiti}</b></div>`;
+    <div><span>Colpi subiti</span><b>${ris.colpiSubiti}</b></div>${extraDati || ''}`;
   $('#ris-commenti').innerHTML = commenti.map(([n, t]) => `<p><b>${n}:</b> ${t}</p>`).join('');
   $('#risultati').classList.add('vis');
-  $('#ris-continua').onclick = () => {
-    $('#risultati').classList.remove('vis');
-    gioco.giorno++;
-    salva(); vaiBase();
-    toast(`Giorno ${gioco.giorno} dell'accademia.`);
-  };
+  $('#ris-continua').onclick = () => { $('#risultati').classList.remove('vis'); avanti(); };
   salva();
+}
+
+function risultatiSimulazione(id, ris) {
+  aggiornaRapporto(id, ris);
+  if (ris.vittoria) gioco.vittorieSim++;
+  gioco.simulazioni.push({ giorno: gioco.giorno, copilota: id, vittoria: ris.vittoria, citta: ris.citta });
+  const commenti = [];
+  if (ris.vittoria) {
+    if (ris.citta < 25) commenti.push(['Marisol', 'Città quasi intatta. Così si combatte, ' + genere('{cadetto|cadetta}') + '.']);
+    else if (ris.citta > 60) commenti.push(['Marisol', 'Hai vinto. E hai raso al suolo mezzo quartiere. In una missione vera, sono famiglie.']);
+    if (ris.plasma > 0) commenti.push(['Gus', ris.plasma > 1 ? 'Due colpi al plasma in un simulatore? Ti piace il botto, eh.' : 'Bel colpo al plasma. Occhio a dove miri.']);
+  } else commenti.push(['Marisol', 'Robot distrutto. In una missione vera saresti morto. Di nuovo, domani.']);
+  commentiCopilota(id, ris, commenti);
+  const diploma = gioco.fase === 'accademia' && gioco.vittorieSim >= VITTORIE_DIPLOMA;
+  if (gioco.fase === 'accademia') commenti.push(['', `Simulazioni vinte: ${Math.min(gioco.vittorieSim, VITTORIE_DIPLOMA)}/${VITTORIE_DIPLOMA}`]);
+  mostraRisultati(ris.vittoria ? 'SIMULAZIONE SUPERATA' : 'SIMULAZIONE FALLITA', ris.vittoria, ris, commenti, '', () => {
+    nuovoGiorno(); vaiBase();
+    if (diploma) setTimeout(cerimoniaDiploma, 400);
+    else controllaSospetto();
+  });
+}
+
+// ---------- diploma ----------
+function cerimoniaDiploma() {
+  for (const [id] of cadettiVivi()) gioco.rapporti[id].testato = true;
+  finestra(`<h2>Diploma</h2>
+    <div class="discorso">${ritrattoHtml('marisol')}<p><b>Marisol:</b> ${genere("Tre simulazioni vinte. Da oggi non sei più {un cadetto|una cadetta}: sei {un pilota|una pilota}. Ti assegniamo Martello, il robot di Gus. Ora scegli il tuo copilota. Pensaci bene: è la persona che avrai nella testa ogni volta che il mare si apre.")}</p></div>
+    <div class="lista-cand">${cadettiVivi().map(([id]) => schedaCadetto(id, 'Scegli')).join('')}</div>`, b => {
+    b.querySelectorAll('.scegli').forEach(x => x.onclick = () => {
+      gioco.fase = 'pilota'; gioco.copilota = x.dataset.id; gioco.fondi = 200; gioco.allarme = true;
+      chiudiFinestra();
+      toast(`${PERSONAGGI[x.dataset.id].nome.split(' ')[0]} è il tuo copilota. Suona l'allarme: vai in sala comando!`, 'pos');
+      vaiBase();
+    });
+  });
+}
+
+// ---------- sala comando e missioni ----------
+function apriComando() {
+  if (gioco.fase === 'accademia') {
+    dialogo('junho', { inizio: 'a', nodi: { a: { testo: `Le missioni vere sono per i piloti diplomati. Vinci ${VITTORIE_DIPLOMA} simulazioni e ne riparliamo. Sei a ${gioco.vittorieSim}.`, scelte: [{ t: 'Ricevuto.', fine: true }] } } });
+    return;
+  }
+  if (!gioco.copilota) { scegliNuovoCopilota(); return; }
+  if (!gioco.allarme) {
+    dialogo('junho', { inizio: 'a', nodi: { a: { testo: 'Nessun allarme. Il mare è calmo. Riposa, allenati, passa da Gus a sistemare il robot.', scelte: [{ t: 'Ricevuto.', fine: true }] } } });
+    return;
+  }
+  if (!gioco.missioneCorrente) {
+    const n = gioco.missioni.length;
+    gioco.missioneCorrente = {
+      categoria: Math.min(4, 1 + Math.floor(n / 2)),
+      nomeKaiju: NOMI_KAIJU[(gioco.giorno * 7 + n) % NOMI_KAIJU.length],
+      citta: CITTA[(gioco.giorno * 3 + n) % CITTA.length]
+    };
+  }
+  const m = gioco.missioneCorrente, cop = PERSONAGGI[gioco.copilota];
+  finestra(`<h2>Allarme kaiju</h2>
+    <div class="discorso">${ritrattoHtml('junho')}<p><b>Jun-ho:</b> Kaiju categoria ${['I', 'II', 'III', 'IV'][m.categoria - 1]}, nome in codice <b>${m.nomeKaiju}</b>. Rotta su <b>${m.citta}</b>. Tempo stimato all'impatto: venti minuti.</p></div>
+    <div class="ris-dati">
+      <div><span>Robot</span><b>${gioco.robot.hp}%</b></div>
+      <div><span>Copilota</span><b>${cop.nome.split(' ')[0]} · ${fascia(gioco.rapporti[gioco.copilota].con)}</b></div>
+      <div><span>Pugni / Corazza / Reattore</span><b>${gioco.robot.pugni} / ${gioco.robot.corazza} / ${gioco.robot.reattore}</b></div>
+      <div><span>Fondi</span><b>${gioco.fondi}</b></div>
+    </div>
+    ${gioco.robot.hp < 50 ? '<p class="avviso-testo">Il robot è messo male. Gus può ripararlo, ma il kaiju non aspetta.</p>' : ''}
+    <p class="avviso-testo">Questa è una missione vera: se il robot cade con te dentro, è la fine.</p>
+    <div class="riga-btn"><button class="btn secondario" data-a="no">Non ancora</button><button class="btn primario" data-a="si">Lancia il robot</button></div>`, b => {
+    b.querySelector('[data-a=no]').onclick = chiudiFinestra;
+    b.querySelector('[data-a=si]').onclick = () => {
+      $('#generico').classList.remove('vis');
+      combatti(gioco.copilota, { reale: true, categoria: m.categoria, nomeKaiju: m.nomeKaiju, hp: gioco.robot.hp,
+        potenziamenti: { pugni: gioco.robot.pugni, corazza: gioco.robot.corazza, reattore: gioco.robot.reattore } });
+    };
+  });
+}
+
+function scegliNuovoCopilota() {
+  finestra(`<h2>Nuovo copilota</h2><p>Martello non si pilota da soli. Scegli chi salirà con te.</p>
+    <div class="lista-cand">${cadettiVivi().map(([id]) => schedaCadetto(id, 'Scegli')).join('')}</div>
+    <button class="btn secondario" data-a="esci">Esci</button>`, b => {
+    b.querySelector('[data-a=esci]').onclick = chiudiFinestra;
+    b.querySelectorAll('.scegli').forEach(x => x.onclick = () => { gioco.copilota = x.dataset.id; chiudiFinestra(); toast('Nuovo copilota assegnato.', 'pos'); });
+  });
+}
+
+function risultatiMissione(id, ris, m) {
+  const nome = PERSONAGGI[id].nome.split(' ')[0];
+  if (ris.morto) {
+    gameOver('Il robot è affondato', `${gioco.giocatore.nome} e ${nome} sono caduti a ${gioco.missioneCorrente.citta}, contro ${m.nomeKaiju}. Il mare non restituisce i piloti.`);
+    return;
+  }
+  aggiornaRapporto(id, ris);
+  const commenti = [];
+  let guadagno = 0;
+  if (ris.vittoria) {
+    gioco.kaijuAbbattuti++;
+    guadagno = Math.max(50, 200 + m.categoria * 60 - ris.citta * 2 + ris.plasma * 30 + (ris.tempo < 70 ? 50 : 0));
+    gioco.robot.hp = ris.hpFinale;
+    if (ris.citta < 25) commenti.push(['Okonkwo', `${m.nomeKaiju} abbattuto e ${gioco.missioneCorrente.citta} quasi intatta. Questo è il motivo per cui esistiamo.`]);
+    else if (ris.citta > 60) commenti.push(['Victoria', `Complimenti per la vittoria. Le mando il conto dei quartieri di ${gioco.missioneCorrente.citta}. Il Consiglio ne parlerà.`]);
+    if (ris.plasma > 0) commenti.push(['Gus', 'Le telecamere dei telegiornali hanno ripreso il colpo al plasma. Gli sponsor impazziscono.']);
+  } else if (ris.espulso) {
+    gioco.robot.hp = 5;
+    commenti.push(['Jun-ho', 'Capsule recuperate in mare. Martello è un rottame, ma Gus giura che lo rimette in piedi.']);
+    if (!ris.copilotaSalvo) {
+      gioco.morti.push(id); gioco.copilota = null;
+      commenti.push(['Yusuf', `La capsula di ${nome} non si è staccata in tempo. Mi dispiace. Abbiamo fatto tutto il possibile.`]);
+    }
+    commenti.push(['Victoria', `${gioco.missioneCorrente.citta} è stata evacuata in ritardo. Il Consiglio vuole spiegazioni.`]);
+  }
+  if (ris.vittoria || ris.copilotaSalvo) commentiCopilota(id, ris, commenti);
+  gioco.fondi += guadagno;
+  gioco.missioni.push({ giorno: gioco.giorno, ...gioco.missioneCorrente, vittoria: ris.vittoria, citta: ris.citta, copilota: id });
+  gioco.missioneCorrente = null; gioco.allarme = false; gioco.azioni = 0;
+  const extra = `<div><span>Fondi guadagnati</span><b>${guadagno}</b></div><div><span>Stato del robot</span><b>${gioco.robot.hp}%</b></div>`;
+  mostraRisultati(ris.vittoria ? 'KAIJU ABBATTUTO' : 'ESPULSIONE', ris.vittoria, ris, commenti, extra, () => {
+    vaiBase(); aggiornaInfo();
+    if (!ris.copilotaSalvo) toast(`${nome} è caduto in missione.`, 'neg');
+    controllaSospetto();
+  });
+}
+
+// ---------- officina di Gus ----------
+const COSTO_RIPARAZIONE = 60;
+const POTENZIAMENTI = {
+  pugni: { nome: 'Pugni pneumatici', desc: '+15% danni a ogni livello' },
+  corazza: { nome: 'Corazza a strati', desc: '-12% danni subiti a ogni livello' },
+  reattore: { nome: 'Reattore al plasma', desc: 'Sincronia più rapida e plasma più potente' }
+};
+function apriOfficina() {
+  const R = gioco.robot;
+  const costo = k => 150 * (R[k] + 1);
+  finestra(`<h2>Officina di Gus</h2>
+    <div class="discorso">${ritrattoHtml('gus')}<p><b>Gus:</b> ${R.hp < 50 ? 'Guarda come me l\'hai ridotto, Martello...' : 'Martello è in forma. Vuoi farlo diventare una bestia?'}</p></div>
+    <div class="ris-dati"><div><span>Fondi</span><b>${gioco.fondi}</b></div><div><span>Robot</span><b>${R.hp}%</b></div></div>
+    <div class="officina">
+      <div class="voce"><div><b>Riparazione</b><small>+25% integrità</small></div>
+        <button class="scegli" data-k="ripara" ${R.hp >= 100 || gioco.fondi < COSTO_RIPARAZIONE ? 'disabled' : ''}>${COSTO_RIPARAZIONE}</button></div>
+      ${Object.entries(POTENZIAMENTI).map(([k, v]) => `<div class="voce"><div><b>${v.nome} · liv. ${R[k]}/3</b><small>${v.desc}</small></div>
+        <button class="scegli" data-k="${k}" ${R[k] >= 3 || gioco.fondi < costo(k) ? 'disabled' : ''}>${R[k] >= 3 ? 'MAX' : costo(k)}</button></div>`).join('')}
+    </div>
+    <button class="btn secondario" data-a="esci">Esci</button>`, b => {
+    b.querySelector('[data-a=esci]').onclick = chiudiFinestra;
+    b.querySelectorAll('.scegli').forEach(x => x.onclick = () => {
+      const k = x.dataset.k;
+      if (k === 'ripara') { gioco.fondi -= COSTO_RIPARAZIONE; R.hp = Math.min(100, R.hp + 25); }
+      else { gioco.fondi -= costo(k); R[k]++; }
+      salva(); apriOfficina();
+    });
+  });
+}
+
+// ---------- il copilota ha visto troppo ----------
+function controllaSospetto() {
+  const id = gioco.copilota;
+  if (!id || gioco.complice === id) return;
+  const r = gioco.rapporti[id];
+  if (r.sospetto < 60) return;
+  const nome = PERSONAGGI[id].nome.split(' ')[0];
+  setTimeout(() => dialogo(id, { inizio: 'a', nodi: {
+    a: { testo: "Dobbiamo parlare. Nel Drift ho visto cose. Un uomo incappucciato. Una promessa. Ti sei staccato apposta, più di una volta. Dimmi che mi sbaglio.",
+         scelte: [
+           { t: 'Hai ragione. Ho sbagliato. Aiutami a uscirne.', esegui: () => {
+               gioco.carriera.traditore = 0; gioco.patto = false; gioco.carriera.eroe += 3; r.sospetto = 0; r.sim = clamp(r.sim - 10, 0, 100);
+               salva(); toast(`${nome} ti crede. Inizia la tua redenzione.`, 'pos'); if (base) base.pausa = false; } },
+           { t: 'Non dirlo a nessuno. Ti prego.', esegui: () => {
+               if (r.sim >= 60) { gioco.complice = id; r.sospetto = 0; gioco.carriera.traditore += 2; salva(); toast(`${nome} tace. Ora siete in due a portare il segreto.`, 'neg'); if (base) base.pausa = false; }
+               else gameOver('Processo per tradimento', `${nome} ti ha denunciato al comandante Okonkwo. Il Consiglio ti ha giudicato per collaborazione con il culto della Faglia. La tua carriera di pilota finisce qui.`); } },
+           { t: 'Ti sbagli. Il Drift ti ha confuso.', esegui: () => {
+               if (Math.random() < r.sim / 100 * 0.7) { r.sospetto = 40; salva(); toast(`${nome} non è convinto, ma per ora lascia stare.`); if (base) base.pausa = false; }
+               else gameOver('Processo per tradimento', `${nome} non ti ha creduto e ha portato i registri del Drift al comandante. Il Consiglio ti ha giudicato per tradimento.`); } }
+         ] } } }), 600);
+}
+
+// ---------- fine della partita ----------
+function gameOver(titolo, testo) {
+  const c = gioco.carriera;
+  const via = c.traditore > Math.max(c.eroe, c.gloria) ? 'Traditore' : c.gloria > c.eroe ? 'In cerca di gloria' : 'Eroe';
+  try { localStorage.removeItem(CHIAVE); } catch (e) { /* niente */ }
+  $('#dialogo').classList.remove('vis'); $('#risultati').classList.remove('vis');
+  mostra('');
+  cambiaScena(new Combattimento(renderer, { demo: true })); base = null;
+  finestra(`<h2 class="ko">${titolo}</h2><p>${testo}</p>
+    <div class="ris-dati">
+      <div><span>Pilota</span><b>${gioco.giocatore.nome}</b></div>
+      <div><span>Giorni vissuti</span><b>${gioco.giorno}</b></div>
+      <div><span>Kaiju abbattuti</span><b>${gioco.kaijuAbbattuti}</b></div>
+      <div><span>Che pilota sei stato</span><b>${via}</b></div>
+    </div>
+    <p class="avviso-testo">La morte è definitiva: il salvataggio è stato cancellato.</p>
+    <button class="btn primario" data-a="fine">Torna al titolo</button>`, b => {
+    b.querySelector('[data-a=fine]').onclick = () => { chiudiFinestra(); gioco = null; titolo_(); };
+  });
 }
 
 // ---------- menu in gioco ----------
@@ -330,6 +616,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 
 // strumenti di test: aggiungi ?debug all'indirizzo
-if (location.search.includes('debug')) window.RIFTFALL = { get gioco() { return gioco; }, apriSimulatore, parla, get scena() { return scenaAttiva; } };
+if (location.search.includes('debug')) window.RIFTFALL = { get gioco() { return gioco; }, apriSimulatore, parla, punto, cerimoniaDiploma, apriOfficina, apriComando, nuovoGiorno, gameOver, get scena() { return scenaAttiva; } };
 
 titolo();

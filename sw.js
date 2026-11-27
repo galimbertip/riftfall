@@ -1,6 +1,6 @@
 // RIFTFALL · GPverse — service worker
 // Cambia CACHE a ogni nuova versione (uguale a VERSIONE in js/version.js)
-const CACHE = 'riftfall-V.0.1.1';
+const CACHE = 'riftfall-V.0.2.0';
 const FILE = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/main.js', 'js/version.js', 'js/data.js', 'js/figure.js', 'js/base.js', 'js/combat.js',

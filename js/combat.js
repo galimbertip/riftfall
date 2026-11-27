@@ -19,6 +19,11 @@ export class Combattimento {
   constructor(renderer, opzioni = {}) {
     this.renderer = renderer;
     this.o = opzioni;
+    this.cat = opzioni.categoria || 1;
+    this.pot = Object.assign({ pugni: 0, corazza: 0, reattore: 0 }, opzioni.potenziamenti || {});
+    this.tough = 1 + 0.4 * (this.cat - 1);                                   // il kaiju incassa di più
+    this.forza = (1 + 0.25 * (this.cat - 1)) * (1 - 0.12 * this.pot.corazza); // e colpisce più forte
+    this.rapid = 1 - 0.1 * (this.cat - 1);                                   // e più spesso
     this.demo = !!opzioni.demo;
     this.t = 0;
     this.scene = new THREE.Scene();
@@ -32,7 +37,7 @@ export class Combattimento {
     if (!this.demo) {
       this.costruisciBracci();
       this.stato = {
-        hp: 100, kaijuHp: 100, equilibrio: 0, sincronia: 0, sincroniaMax: 0,
+        hp: opzioni.hp ?? 100, kaijuHp: 100, equilibrio: 0, sincronia: 0, sincroniaMax: 0,
         citta: 0, artigli: { sx: 30, dx: 30 }, stordito: 0,
         attacco: null, prossimo: 2.2, schiva: null, schivaT: 0, para: false,
         cd: { sx: 0, dx: 0 }, ultimoPugno: null, ultimoT: -9, contro: 0,
@@ -103,7 +108,8 @@ export class Combattimento {
   costruisciKaiju() {
     const k = new THREE.Group();
     const pelle = new THREE.MeshStandardMaterial({ color: '#3d5a56', roughness: 0.55, metalness: 0.2, flatShading: true });
-    const glow = new THREE.MeshStandardMaterial({ color: '#0a3d52', emissive: '#22d3ff', emissiveIntensity: 2.2 });
+    const coloreGlow = ['#22d3ff', '#7cff4a', '#ff4a8a', '#ffb02e'][Math.min(3, (this.cat || 1) - 1)];
+    const glow = new THREE.MeshStandardMaterial({ color: '#0a3d52', emissive: coloreGlow, emissiveIntensity: 2.2 });
     this.glowMat = glow;
     const corpo = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 1), pelle);
     corpo.scale.set(1.15, 1.5, 0.9); corpo.position.y = 8; k.add(corpo);
@@ -147,6 +153,7 @@ export class Combattimento {
       seg.position.set(0, -i * 0.2, -i * 2.6); coda.add(seg);
     }
     k.position.set(0, -2, -24);
+    k.scale.setScalar(1 + 0.12 * ((this.cat || 1) - 1));
     this.kaiju = k; this.kaijuBaseZ = -24;
     this.scene.add(k);
   }
@@ -184,7 +191,7 @@ export class Combattimento {
     h.innerHTML = `
       <div class="hud-top">
         ${this.o.simulazione ? '<div class="tag-sim">SIMULAZIONE</div>' : ''}
-        <div class="barra-wrap"><span>KAIJU · CAT. I</span><div class="barra"><i id="b-kaiju"></i></div>
+        <div class="barra-wrap"><span>${this.o.nomeKaiju ? this.o.nomeKaiju.toUpperCase() + ' · ' : 'KAIJU · '}CAT. ${['I', 'II', 'III', 'IV'][Math.min(3, this.cat - 1)]}</span><div class="barra"><i id="b-kaiju"></i></div>
           <div class="barra sottile"><i id="b-equil"></i></div><small>equilibrio</small></div>
       </div>
       <div id="avviso" class="avviso"></div>
@@ -203,6 +210,7 @@ export class Combattimento {
           <button data-az="plasma" id="btn-plasma" class="btn-plasma" disabled>PLASMA<small>spazio</small></button>
           <button data-az="para" class="btn-para">PARA<small>tieni · S</small></button>
           <button data-az="sgancia" class="btn-sgancia">sgancia Drift · X</button>
+          ${this.o.reale ? '<button data-az="espelli" id="btn-espelli" class="btn-espelli" hidden>ESPULSIONE · P</button>' : ''}
         </div>
         <div class="gruppo">
           <button data-az="schivaDx" class="btn-schiva">⟹<small>schiva · E</small></button>
@@ -223,7 +231,7 @@ export class Combattimento {
   }
 
   bindInput() {
-    const tasti = { a: 'pugnoSx', d: 'pugnoDx', q: 'schivaSx', e: 'schivaDx', ' ': 'plasma', x: 'sgancia', arrowleft: 'schivaSx', arrowright: 'schivaDx' };
+    const tasti = { a: 'pugnoSx', d: 'pugnoDx', q: 'schivaSx', e: 'schivaDx', ' ': 'plasma', x: 'sgancia', p: 'espelli', arrowleft: 'schivaSx', arrowright: 'schivaDx' };
     this._kd = ev => {
       const k = ev.key.toLowerCase();
       if (k === 's' || k === 'w' || k === 'arrowdown') { this.stato.para = true; return; }
@@ -252,6 +260,7 @@ export class Combattimento {
     else if (az === 'schivaDx') this.schiva('dx');
     else if (az === 'plasma') this.plasma();
     else if (az === 'sgancia') this.sgancia();
+    else if (az === 'espelli') this.espelli();
   }
 
   pugno(lato) {
@@ -267,7 +276,7 @@ export class Combattimento {
     // ritmo del Drift
     const dt = this.t - st.ultimoT;
     if (st.ultimoPugno && st.ultimoPugno !== lato && dt > 0.15 && dt < 0.75 && ritardo === 0) {
-      st.sincronia += 5 * (0.35 + this.conn / 100);
+      st.sincronia += 5 * (0.35 + this.conn / 100) * (1 + 0.15 * this.pot.reattore);
     } else if (st.ultimoPugno === lato && dt < 0.9) {
       st.sincronia -= 3;
     }
@@ -284,7 +293,7 @@ export class Combattimento {
     if (st.stordito > 0) molt *= 2.2;
     else if (st.contro > 0) molt *= 1.6;
     else molt *= 0.45;
-    const danno = 1.5 * molt;
+    const danno = 1.5 * molt * (1 + 0.15 * this.pot.pugni) / this.tough;
     st.kaijuHp -= danno;
     st.equilibrio += st.stordito > 0 ? 0 : (st.contro > 0 ? 7 : 3) + st.sincronia * 0.03;
     // il pugno sinistro colpisce l'artiglio sul lato sinistro dello schermo
@@ -319,7 +328,7 @@ export class Combattimento {
     const st = this.stato;
     if (st.sincronia < 100) return;
     st.sincronia = 40; st.plasmaUsati++;
-    const danno = st.stordito > 0 ? 34 : 20;
+    const danno = (st.stordito > 0 ? 34 : 20) * (1 + 0.1 * this.pot.reattore) / this.tough;
     st.kaijuHp -= danno;
     st.citta = clamp(st.citta + 12, 0, 100);
     this.danneggiaCitta(2);
@@ -355,7 +364,7 @@ export class Combattimento {
     if (!this.bracciK.dx.rotto) possibili.push('dx', 'dx');
     const tipo = possibili[Math.floor(Math.random() * possibili.length)];
     const furia = st.kaijuHp < 40 ? 0.8 : 1;
-    st.attacco = { tipo, t: 0, carica: ATTACCHI[tipo].carica * furia };
+    st.attacco = { tipo, t: 0, carica: ATTACCHI[tipo].carica * furia * (1 - 0.06 * (this.cat - 1)) };
     const av = this.el('avviso');
     av.innerHTML = `<b>${ATTACCHI[tipo].icona}</b><span>${ATTACCHI[tipo].nome}</span>`;
     av.className = 'avviso vis ' + tipo;
@@ -375,13 +384,13 @@ export class Combattimento {
       return;
     }
     if (st.para && a.para) {
-      const d = a.danno * (0.35 - st.sincronia * 0.0015);
+      const d = a.danno * this.forza * (0.35 - st.sincronia * 0.0015);
       st.hp -= Math.max(2, d); st.equilibrio += 8; st.contro = 0.6;
       this.shake = 0.3;
       this.messaggio('Parato! La città è salva.', 1);
       return;
     }
-    st.hp -= a.danno; st.colpiSubiti++;
+    st.hp -= a.danno * this.forza; st.colpiSubiti++;
     st.sincronia -= 12;
     this.shake = 0.8;
     const f = this.el('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
@@ -406,7 +415,7 @@ export class Combattimento {
     if (st.attacco) {
       st.attacco.t += dt;
       if (st.attacco.t >= st.attacco.carica) { this.risolviAttacco(); st.attacco.colpo = 0.35; st.attacco.t = -99; }
-      if (st.attacco.t < -90) { st.attacco.colpo -= dt; if (st.attacco.colpo <= 0) { st.attacco = null; st.prossimo = rand(1.3, 2.4) * (st.kaijuHp < 40 ? 0.75 : 1); } }
+      if (st.attacco.t < -90) { st.attacco.colpo -= dt; if (st.attacco.colpo <= 0) { st.attacco = null; st.prossimo = rand(1.3, 2.4) * (st.kaijuHp < 40 ? 0.75 : 1) * this.rapid; } }
     } else if (st.stordito <= 0) {
       st.prossimo -= dt;
       if (st.prossimo <= 0) this.scegliAttacco();
@@ -417,6 +426,7 @@ export class Combattimento {
     this.animaCamera(dt);
     this.aggiornaHud();
 
+    const be = this.el('btn-espelli'); if (be) be.hidden = st.hp > 30;
     if (st.kaijuHp <= 0) this.fine(true);
     else if (st.hp <= 0) this.fine(false);
   }
@@ -517,7 +527,17 @@ export class Combattimento {
   fine(vittoria) {
     const st = this.stato; st.finito = true; st.vittoria = vittoria;
     this.el('avviso').className = 'avviso';
-    this.messaggio(vittoria ? 'KAIJU ABBATTUTO' : 'SIMULAZIONE FALLITA: robot distrutto', 3);
+    this.messaggio(vittoria ? 'KAIJU ABBATTUTO' : this.o.reale ? 'ROBOT DISTRUTTO' : 'SIMULAZIONE FALLITA: robot distrutto', 3);
+    setTimeout(() => this.o.onFine && this.o.onFine(this.risultato()), 2600);
+  }
+
+  espelli() {
+    const st = this.stato; if (st.finito || !this.o.reale || st.hp > 30) return;
+    st.finito = true; st.vittoria = false; st.espulso = true;
+    // il copilota si salva se la sincronia regge, altrimenti è questione di fortuna
+    st.copilotaSalvo = st.sincronia >= 25 || Math.random() < 0.5;
+    this.el('avviso').className = 'avviso';
+    this.messaggio(st.copilotaSalvo ? 'ESPULSIONE! Due capsule in volo.' : 'ESPULSIONE! ...una sola capsula in volo.', 3);
     setTimeout(() => this.o.onFine && this.o.onFine(this.risultato()), 2600);
   }
 
@@ -540,7 +560,9 @@ export class Combattimento {
       con: (st.vittoria ? 3 : 1) + (st.sincroniaMax >= 100 ? 2 : 0),
       sospetto: st.sganciatoVolte * (this.conn > 60 ? 25 : 10)
     };
-    return { vittoria: st.vittoria, tempo: Math.round(st.tempo), citta: Math.round(st.citta), sincroniaMax: Math.round(st.sincroniaMax),
+    return { reale: !!this.o.reale, categoria: this.cat, hpFinale: Math.max(0, Math.round(st.hp)), espulso: !!st.espulso,
+      copilotaSalvo: st.espulso ? st.copilotaSalvo : st.vittoria || !this.o.reale, morto: !!this.o.reale && !st.vittoria && !st.espulso,
+      vittoria: st.vittoria, tempo: Math.round(st.tempo), citta: Math.round(st.citta), sincroniaMax: Math.round(st.sincroniaMax),
       artigliRotti: ['sx', 'dx'].filter(l => this.bracciK[l].rotto).length, plasma: st.plasmaUsati,
       schivate: st.schivatePerfette, colpiSubiti: st.colpiSubiti, sganciato: st.sganciatoVolte, carriera, copilota };
   }

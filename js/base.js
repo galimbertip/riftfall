@@ -8,7 +8,7 @@ import { PERSONAGGI } from './data.js';
 const LIMITE = { x: 22, zMin: -20, zMax: 16 };
 
 export class Base {
-  // cb: { onParla(id), onSimulatore(), statoGioco }
+  // cb: { onParla(id), onPunto(id), visibile(id), info(), statoGioco }
   constructor(renderer, giocatore, cb) {
     this.renderer = renderer; this.cb = cb; this.t = 0;
     this.scene = new THREE.Scene();
@@ -18,6 +18,7 @@ export class Base {
     this.costruisciHangar();
     this.npc = {};
     for (const [id, p] of Object.entries(PERSONAGGI)) {
+      if (cb.visibile && !cb.visibile(id)) continue;
       const f = creaFigura(p.aspetto, p.colore);
       f.position.set(...p.pos);
       f.rotation.y = Math.atan2(-p.pos[0], -p.pos[2]);
@@ -87,6 +88,40 @@ export class Base {
     this.anello.rotation.x = Math.PI / 2; this.anello.position.y = 0.2; caps.add(this.anello);
     caps.position.set(14, 0, 8);
     s.add(caps); this.capsula = caps;
+    // tappeto della sala sparring
+    const tap = new THREE.Group();
+    const tappeto = new THREE.Mesh(new THREE.BoxGeometry(5, 0.1, 5), new THREE.MeshStandardMaterial({ color: '#5a1f1f', roughness: 0.95 }));
+    tappeto.position.y = 0.05; tap.add(tappeto);
+    const bordo = new THREE.Mesh(new THREE.BoxGeometry(5.2, 0.08, 5.2), new THREE.MeshStandardMaterial({ color: '#d9a12b' }));
+    bordo.position.y = 0.02; tap.add(bordo);
+    for (const [x, z] of [[-2.4, -2.4], [2.4, -2.4], [-2.4, 2.4], [2.4, 2.4]]) {
+      const palo = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 1.4, 8), new THREE.MeshStandardMaterial({ color: '#aaa', metalness: 0.8 }));
+      palo.position.set(x, 0.7, z); tap.add(palo);
+    }
+    tap.position.set(7, 0, 12); s.add(tap);
+    // console della sala comando
+    const cons = new THREE.Group();
+    const banco = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.1, 1.4), new THREE.MeshStandardMaterial({ color: '#1f252e', metalness: 0.6, roughness: 0.4 }));
+    banco.position.y = 0.55; cons.add(banco);
+    const schermo = new THREE.Mesh(new THREE.BoxGeometry(3, 1.6, 0.1), new THREE.MeshBasicMaterial({ color: '#0f5a73' }));
+    schermo.position.set(0, 1.9, -0.5); cons.add(schermo);
+    this.schermoMat = schermo.material;
+    cons.position.set(-20, 0, -8); cons.rotation.y = Math.PI / 2; s.add(cons);
+    // brande del dormitorio
+    const dorm = new THREE.Group();
+    for (let i = 0; i < 3; i++) {
+      const br = new THREE.Mesh(new THREE.BoxGeometry(1, 0.5, 2.2), new THREE.MeshStandardMaterial({ color: '#3a4250' }));
+      br.position.set(i * 1.5, 0.25, 0); dorm.add(br);
+      const cus = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.15, 0.5), new THREE.MeshStandardMaterial({ color: '#c9c3b5' }));
+      cus.position.set(i * 1.5, 0.55, -0.75); dorm.add(cus);
+    }
+    dorm.position.set(-5, 0, 14.5); s.add(dorm);
+    this.punti = [
+      { id: '_sim', obj: caps, nome: 'Simulatore', azione: 'Entra nel simulatore', r: 3.6, blocco: 2.2, h: 4.2 },
+      { id: '_sparring', obj: tap, nome: 'Sala sparring', azione: 'Allenati in sala sparring', r: 3.4, blocco: 0, h: 2 },
+      { id: '_comando', obj: cons, nome: 'Sala comando', azione: 'Sala comando', r: 3, blocco: 1.8, h: 3.4 },
+      { id: '_dormitorio', obj: dorm, nome: 'Dormitorio', azione: 'Vai a dormire', r: 3, blocco: 1.4, h: 1.6, off: [1.5, 0] }
+    ];
     // casse e banchi
     const cassa = new THREE.MeshStandardMaterial({ color: '#3b4a3a', roughness: 0.8 });
     for (const [x, z] of [[-20, 4], [-21, 7], [-19, 10], [19, -6], [21, -4]]) {
@@ -97,7 +132,7 @@ export class Base {
   creaHud() {
     const h = document.createElement('div'); h.id = 'hud-base';
     h.innerHTML = `
-      <div class="base-info"><b>ACCADEMIA · GIORNO ${this.cb.statoGioco().giorno}</b><span>Parla con cadetti e staff. Quando sei pronto, vai alla capsula del simulatore (luce azzurra).</span></div>
+      <div class="base-info" id="base-info"></div>
       <div id="etichette"></div>
       <button id="btn-interagisci" class="btn-interagisci"></button>
       <div id="joy" class="joy"><div id="joy-pomello"></div></div>`;
@@ -108,8 +143,11 @@ export class Base {
       const e = document.createElement('div'); e.className = 'etichetta'; e.textContent = p.nome.split(' ')[0];
       box.appendChild(e); this.etichette[id] = e;
     }
-    const ec = document.createElement('div'); ec.className = 'etichetta sim'; ec.textContent = 'Simulatore';
-    box.appendChild(ec); this.etichette._sim = ec;
+    for (const p of this.punti) {
+      const e = document.createElement('div'); e.className = 'etichetta sim'; e.textContent = p.nome;
+      box.appendChild(e); this.etichette[p.id] = e;
+    }
+    this.aggiornaInfo();
     this.btnInt = h.querySelector('#btn-interagisci');
     this.btnInt.addEventListener('click', () => this.interagisci());
   }
@@ -138,7 +176,7 @@ export class Base {
 
   interagisci() {
     if (this.pausa || !this.vicino) return;
-    if (this.vicino === '_sim') this.cb.onSimulatore();
+    if (this.vicino.startsWith('_')) this.cb.onPunto(this.vicino);
     else this.cb.onParla(this.vicino);
   }
 
@@ -147,6 +185,7 @@ export class Base {
     this.anello.rotation.z += dt;
     this.anello.position.y = 0.2 + Math.sin(this.t * 2) * 0.15;
     this.reattore.emissiveIntensity = 1.6 + Math.sin(this.t * 2) * 0.5;
+    const g0 = this.cb.statoGioco(); if (this.schermoMat) this.schermoMat.color.set(g0.allarme && Math.sin(this.t * 6) > 0 ? '#a31515' : '#0f5a73');
     let x = this.input.x, z = this.input.z;
     if (!this.pausa) {
       const k = this.tasti;
@@ -183,17 +222,17 @@ export class Base {
   libero(x, z) {
     if (Math.abs(x) > LIMITE.x || z < LIMITE.zMin || z > LIMITE.zMax) return false;
     for (const f of Object.values(this.npc)) if (Math.hypot(f.position.x - x, f.position.z - z) < 0.9) return false;
-    if (Math.hypot(this.capsula.position.x - x, this.capsula.position.z - z) < 2.2) return false;
+    for (const p of this.punti) if (p.blocco && Math.hypot(this.posPunto(p).x - x, this.posPunto(p).z - z) < p.blocco) return false;
     return true;
   }
 
   aggiornaVicino() {
     const g = this.gioc.position; let best = null, bd = 2.6;
     for (const [id, f] of Object.entries(this.npc)) { const d = f.position.distanceTo(g); if (d < bd) { bd = d; best = id; } }
-    if (Math.hypot(this.capsula.position.x - g.x, this.capsula.position.z - g.z) < 3.6) best = '_sim';
+    for (const p of this.punti) if (Math.hypot(this.posPunto(p).x - g.x, this.posPunto(p).z - g.z) < p.r) best = p.id;
     this.vicino = best;
     if (best && !this.pausa) {
-      this.btnInt.textContent = best === '_sim' ? 'Entra nel simulatore  (E)' : `Parla con ${PERSONAGGI[best].nome.split(' ')[0]}  (E)`;
+      this.btnInt.textContent = best.startsWith('_') ? `${this.punti.find(p => p.id === best).azione}  (E)` : `Parla con ${PERSONAGGI[best].nome.split(' ')[0]}  (E)`;
       this.btnInt.classList.add('vis');
     } else this.btnInt.classList.remove('vis');
   }
@@ -207,8 +246,16 @@ export class Base {
       el.style.transform = `translate(-50%,-100%) translate(${(v.x + 1) / 2 * innerWidth}px, ${(1 - v.y) / 2 * innerHeight}px)`;
     };
     for (const [id, f] of Object.entries(this.npc)) metti(this.etichette[id], f.position, f.userData.altezza + 0.45);
-    metti(this.etichette._sim, this.capsula.position, 4.2);
+    for (const p of this.punti) metti(this.etichette[p.id], this.posPunto(p), p.h);
   }
+
+  posPunto(p) {
+    const v = p.obj.position.clone();
+    if (p.off) { v.x += p.off[0]; v.z += p.off[1]; }
+    return v;
+  }
+
+  aggiornaInfo() { const e = this.hud && this.hud.querySelector('#base-info'); if (e) e.innerHTML = this.cb.info(); }
 
   resize() { this.camera.aspect = innerWidth / innerHeight; this.camera.updateProjectionMatrix(); }
   dispose() { removeEventListener('keydown', this._kd); removeEventListener('keyup', this._ku); this.hud.remove(); }
