@@ -189,7 +189,7 @@ function ritrattoHtml(id) {
   const p = PERSONAGGI[id];
   const n = String(p.ritratto).padStart(2, '0');
   const iniziali = p.nome.split(' ').map(x => x[0]).slice(0, 2).join('');
-  return `<div class="ritratto" data-iniziali="${iniziali}"><img src="ritratti/ritratto_${n}.png" alt="" onerror="this.remove()"></div>`;
+  return `<div class="ritratto" data-iniziali="${iniziali}"><img src="ritratti/ritratto_${n}.jpg" alt="" onerror="this.remove()"></div>`;
 }
 
 function parla(id) {

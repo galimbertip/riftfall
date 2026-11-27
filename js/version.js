@@ -5,9 +5,17 @@
 //  e aggiorna VERSIONE. La stessa storia è in CHANGELOG.md.
 // ============================================================
 
-export const VERSIONE = 'V.0.1.0';
+export const VERSIONE = 'V.0.1.1';
 
 export const STORIA_VERSIONI = [
+  {
+    versione: 'V.0.1.1',
+    data: '2026-11-27',
+    note: [
+      'Aggiunti i 16 ritratti dei personaggi generati con Arena (cadetti, staff, Consiglio e il Predicatore).',
+      'Ritratti più grandi nei dialoghi e nella scelta del copilota.'
+    ]
+  },
   {
     versione: 'V.0.1.0',
     data: '2026-11-26',

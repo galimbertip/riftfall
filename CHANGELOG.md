@@ -2,6 +2,10 @@
 
 Formato: V.major.minor.patch. La stessa storia è in `js/version.js` e si vede nel gioco (menu → Storia delle versioni).
 
+## V.0.1.1 — 2026-11-27
+- Aggiunti i 16 ritratti dei personaggi generati con Arena (cadetti, staff, Consiglio e il Predicatore).
+- Ritratti più grandi nei dialoghi e nella scelta del copilota.
+
 ## V.0.1.0 — 2026-11-26
 - Prima versione giocabile di RIFTFALL, marchio GPverse.
 - Creazione del personaggio: sesso, età, altezza, corporatura, pelle, capelli, nome e passato.

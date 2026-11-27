@@ -102,7 +102,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* DIALOGO */
 .dlg { display: flex; gap: 14px; width: min(860px, 96vw); margin-bottom: calc(14px + env(safe-area-inset-bottom)); background: var(--pannello); border: 1px solid var(--bordo); border-radius: 10px; padding: 14px; }
-.ritratto { width: 96px; height: 96px; flex: none; border-radius: 8px; overflow: hidden; background: linear-gradient(135deg, #1b2a40, #0b1018); border: 1px solid var(--bordo); position: relative; }
+.ritratto { width: 128px; height: 128px; flex: none; border-radius: 8px; overflow: hidden; background: linear-gradient(135deg, #1b2a40, #0b1018); border: 1px solid var(--bordo); position: relative; }
 .ritratto::before { content: attr(data-iniziali); position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 700; color: var(--ciano); }
 .ritratto img { position: relative; width: 100%; height: 100%; object-fit: cover; display: block; }
 .dlg-corpo { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
@@ -121,7 +121,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* SIMULATORE */
 .lista-cand { display: flex; flex-direction: column; gap: 8px; }
 .cand { display: flex; align-items: center; gap: 12px; background: rgba(20, 30, 45, 0.6); border: 1px solid var(--bordo); border-radius: 8px; padding: 8px; }
-.cand .ritratto { width: 56px; height: 56px; } .cand .ritratto::before { font-size: 18px; }
+.cand .ritratto { width: 72px; height: 72px; } .cand .ritratto::before { font-size: 18px; }
 .cand-info { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; min-width: 0; }
 .cand-info b { font-size: 15px; }
 .riga { display: flex; align-items: center; gap: 8px; color: var(--tenue); }
