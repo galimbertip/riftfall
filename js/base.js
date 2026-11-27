@@ -135,6 +135,7 @@ export class Base {
       <div class="base-info" id="base-info"></div>
       <div id="etichette"></div>
       <button id="btn-interagisci" class="btn-interagisci"></button>
+      <button id="btn-ricordi" class="btn-ricordi">Ricordi del Drift</button>
       <div id="joy" class="joy"><div id="joy-pomello"></div></div>`;
     document.body.appendChild(h); this.hud = h;
     this.etichette = {};
@@ -150,6 +151,7 @@ export class Base {
     this.aggiornaInfo();
     this.btnInt = h.querySelector('#btn-interagisci');
     this.btnInt.addEventListener('click', () => this.interagisci());
+    h.querySelector('#btn-ricordi').addEventListener('click', () => { if (!this.pausa && this.cb.onRicordi) this.cb.onRicordi(); });
   }
 
   bindInput() {

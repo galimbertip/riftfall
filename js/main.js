@@ -3,7 +3,8 @@
 // ============================================================
 import * as THREE from 'three';
 import { VERSIONE, STORIA_VERSIONI } from './version.js';
-import { PERSONAGGI, DIALOGHI, BATTUTE_RIPETUTE, PASSATI, ALTRE_CONVERSAZIONI, ALTRE_BATTUTE, NOMI_KAIJU, CITTA } from './data.js';
+import { PERSONAGGI, DIALOGHI, BATTUTE_RIPETUTE, PASSATI, ALTRE_CONVERSAZIONI, ALTRE_BATTUTE, NOMI_KAIJU, CITTA, RICORDI } from './data.js';
+import { Audio } from './audio.js';
 import { creaFigura } from './figure.js';
 import { Base } from './base.js';
 import { Combattimento } from './combat.js';
@@ -53,8 +54,9 @@ function aggiornaSalvataggio(g) {
     r.parlatoOggi = r.parlatoOggi || false;
   }
   const def = { fase: 'accademia', azioni: AZIONI_GIORNO, fondi: 0, vittorieSim: 0, missioni: [], morti: [], allarme: false,
-    patto: false, complice: null, kaijuAbbattuti: 0, missioneCorrente: null, robot: { hp: 100, pugni: 0, corazza: 0, reattore: 0 } };
+    patto: false, complice: null, kaijuAbbattuti: 0, ritirati: [], ferito: false, missioneCorrente: null, robot: { hp: 100, pugni: 0, corazza: 0, reattore: 0 } };
   for (const [k, v] of Object.entries(def)) if (g[k] === undefined) g[k] = v;
+  for (const r of Object.values(g.rapporti)) if (r.ricordi === undefined) r.ricordi = 0;
   if (g.vittorieSim === 0 && g.simulazioni.length) g.vittorieSim = g.simulazioni.filter(x => x.vittoria).length;
   g.versione = VERSIONE;
   return g;
@@ -194,13 +196,14 @@ function intro() {
 let base = null;
 const AZIONI_GIORNO = 3;
 const VITTORIE_DIPLOMA = 3;
+const KAIJU_PER_FINALE = 5;
 
 function vaiBase() {
   mostra('gioco');
   base = new Base(renderer, gioco.giocatore, {
     onParla: parla, onPunto: punto, statoGioco: () => gioco,
-    visibile: id => !gioco.morti.includes(id) && (id !== 'predicatore' || gioco.carriera.traditore >= 3 || gioco.patto),
-    info: infoBase
+    visibile: id => !gioco.morti.includes(id) && !gioco.ritirati.includes(id) && (id !== 'predicatore' || gioco.carriera.traditore >= 3 || gioco.patto),
+    info: infoBase, onRicordi: apriRicordi
   });
   cambiaScena(base);
 }
@@ -213,7 +216,7 @@ function infoBase() {
       : 'Azioni finite per oggi: entra nel simulatore o vai a dormire.'}</span>`;
   }
   const cop = gioco.copilota ? PERSONAGGI[gioco.copilota].nome.split(' ')[0] : 'nessuno';
-  return `<b>PILOTA · GIORNO ${gioco.giorno} · AZIONI ${pallini}</b><span>Fondi ${gioco.fondi} · Robot ${gioco.robot.hp}% · Copilota: ${cop}${gioco.allarme ? ' · <em class="allarme">ALLARME KAIJU: vai in sala comando!</em>' : ''}</span>`;
+  return `<b>PILOTA · GIORNO ${gioco.giorno} · AZIONI ${pallini}</b><span>Fondi ${gioco.fondi} · Robot ${gioco.robot.hp}% · Copilota: ${cop}${gioco.kaijuAbbattuti >= KAIJU_PER_FINALE ? ' · Operazione Faglia pronta' : ` · Kaiju abbattuti ${gioco.kaijuAbbattuti}/${KAIJU_PER_FINALE}`}${gioco.allarme ? ' · <em class="allarme">ALLARME KAIJU: vai in sala comando!</em>' : ''}</span>`;
 }
 function aggiornaInfo() { if (base) base.aggiornaInfo(); }
 
@@ -225,9 +228,11 @@ function usaAzione() {
 function nuovoGiorno(testo) {
   gioco.giorno++;
   gioco.azioni = AZIONI_GIORNO;
+  if (gioco.ferito) { gioco.azioni = 1; gioco.ferito = false; setTimeout(() => toast('Sei ancora ammaccato dalla missione: oggi hai una sola azione.', 'neg'), 2700); }
   for (const r of Object.values(gioco.rapporti)) r.parlatoOggi = false;
   if (gioco.fase === 'pilota' && !gioco.allarme) gioco.allarme = gioco.giorno % 2 === 0 || Math.random() < 0.35;
   salva();
+  if (gioco.allarme) Audio.allarme();
   toast(testo || `Giorno ${gioco.giorno}.${gioco.allarme ? ' Suona l\'allarme kaiju!' : ''}`, gioco.allarme ? 'neg' : '');
 }
 
@@ -325,7 +330,7 @@ function punto(id) {
   }
 }
 
-const cadettiVivi = () => Object.entries(PERSONAGGI).filter(([id, p]) => p.cadetto && !gioco.morti.includes(id));
+const cadettiVivi = () => Object.entries(PERSONAGGI).filter(([id, p]) => p.cadetto && !gioco.morti.includes(id) && !gioco.ritirati.includes(id));
 const fascia = v => v >= 70 ? 'Alta' : v >= 45 ? 'Media' : 'Bassa';
 
 function schedaCadetto(id, bottone) {
@@ -407,7 +412,7 @@ function mostraRisultati(titolo, ok, ris, commenti, extraDati, avanti) {
     <div><span>Artigli spezzati</span><b>${ris.artigliRotti}/2</b></div>
     <div><span>Schivate perfette</span><b>${ris.schivate}</b></div>
     <div><span>Colpi subiti</span><b>${ris.colpiSubiti}</b></div>${extraDati || ''}`;
-  $('#ris-commenti').innerHTML = commenti.map(([n, t]) => `<p><b>${n}:</b> ${t}</p>`).join('');
+  $('#ris-commenti').innerHTML = commenti.map(([n, t]) => n ? `<p><b>${n}:</b> ${t}</p>` : `<p class="nota">${t}</p>`).join('');
   $('#risultati').classList.add('vis');
   $('#ris-continua').onclick = () => { $('#risultati').classList.remove('vis'); avanti(); };
   salva();
@@ -424,6 +429,7 @@ function risultatiSimulazione(id, ris) {
     if (ris.plasma > 0) commenti.push(['Gus', ris.plasma > 1 ? 'Due colpi al plasma in un simulatore? Ti piace il botto, eh.' : 'Bel colpo al plasma. Occhio a dove miri.']);
   } else commenti.push(['Marisol', 'Robot distrutto. In una missione vera saresti morto. Di nuovo, domani.']);
   commentiCopilota(id, ris, commenti);
+  sbloccaRicordo(id, ris, commenti);
   const diploma = gioco.fase === 'accademia' && gioco.vittorieSim >= VITTORIE_DIPLOMA;
   if (gioco.fase === 'accademia') commenti.push(['', `Simulazioni vinte: ${Math.min(gioco.vittorieSim, VITTORIE_DIPLOMA)}/${VITTORIE_DIPLOMA}`]);
   mostraRisultati(ris.vittoria ? 'SIMULAZIONE SUPERATA' : 'SIMULAZIONE FALLITA', ris.vittoria, ris, commenti, '', () => {
@@ -440,7 +446,7 @@ function cerimoniaDiploma() {
     <div class="discorso">${ritrattoHtml('marisol')}<p><b>Marisol:</b> ${genere("Tre simulazioni vinte. Da oggi non sei più {un cadetto|una cadetta}: sei {un pilota|una pilota}. Ti assegniamo Martello, il robot di Gus. Ora scegli il tuo copilota. Pensaci bene: è la persona che avrai nella testa ogni volta che il mare si apre.")}</p></div>
     <div class="lista-cand">${cadettiVivi().map(([id]) => schedaCadetto(id, 'Scegli')).join('')}</div>`, b => {
     b.querySelectorAll('.scegli').forEach(x => x.onclick = () => {
-      gioco.fase = 'pilota'; gioco.copilota = x.dataset.id; gioco.fondi = 200; gioco.allarme = true;
+      gioco.fase = 'pilota'; gioco.copilota = x.dataset.id; gioco.fondi = 200; gioco.allarme = true; Audio.allarme();
       chiudiFinestra();
       toast(`${PERSONAGGI[x.dataset.id].nome.split(' ')[0]} è il tuo copilota. Suona l'allarme: vai in sala comando!`, 'pos');
       vaiBase();
@@ -459,6 +465,9 @@ function apriComando() {
     dialogo('junho', { inizio: 'a', nodi: { a: { testo: 'Nessun allarme. Il mare è calmo. Riposa, allenati, passa da Gus a sistemare il robot.', scelte: [{ t: 'Ricevuto.', fine: true }] } } });
     return;
   }
+  if (!gioco.missioneCorrente && gioco.kaijuAbbattuti >= KAIJU_PER_FINALE) {
+    gioco.missioneCorrente = { finale: true, categoria: 5, nomeKaiju: 'Il Guardiano', citta: 'la Faglia' };
+  }
   if (!gioco.missioneCorrente) {
     const n = gioco.missioni.length;
     gioco.missioneCorrente = {
@@ -469,7 +478,9 @@ function apriComando() {
   }
   const m = gioco.missioneCorrente, cop = PERSONAGGI[gioco.copilota];
   finestra(`<h2>Allarme kaiju</h2>
-    <div class="discorso">${ritrattoHtml('junho')}<p><b>Jun-ho:</b> Kaiju categoria ${['I', 'II', 'III', 'IV'][m.categoria - 1]}, nome in codice <b>${m.nomeKaiju}</b>. Rotta su <b>${m.citta}</b>. Tempo stimato all'impatto: venti minuti.</p></div>
+    ${m.finale
+      ? `<div class="discorso">${ritrattoHtml('okonkwo')}<p><b>Okonkwo:</b> Operazione Faglia. Hana ha trovato il modo: una carica al plasma nel cuore della ferita la chiude per sempre. Ma a guardia c'è qualcosa di mai visto. Categoria V. Lo chiamiamo <b>il Guardiano</b>. Questa volta non difendi una città. Le difendi tutte.</p></div>`
+      : `<div class="discorso">${ritrattoHtml('junho')}<p><b>Jun-ho:</b> Kaiju categoria ${['I', 'II', 'III', 'IV'][m.categoria - 1]}, nome in codice <b>${m.nomeKaiju}</b>. Rotta su <b>${m.citta}</b>. Tempo stimato all'impatto: venti minuti.</p></div>`}
     <div class="ris-dati">
       <div><span>Robot</span><b>${gioco.robot.hp}%</b></div>
       <div><span>Copilota</span><b>${cop.nome.split(' ')[0]} · ${fascia(gioco.rapporti[gioco.copilota].con)}</b></div>
@@ -482,7 +493,8 @@ function apriComando() {
     b.querySelector('[data-a=no]').onclick = chiudiFinestra;
     b.querySelector('[data-a=si]').onclick = () => {
       $('#generico').classList.remove('vis');
-      combatti(gioco.copilota, { reale: true, categoria: m.categoria, nomeKaiju: m.nomeKaiju, hp: gioco.robot.hp,
+      Audio.allarme();
+      combatti(gioco.copilota, { reale: true, finale: !!m.finale, categoria: m.categoria, nomeKaiju: m.nomeKaiju, hp: gioco.robot.hp,
         potenziamenti: { pugni: gioco.robot.pugni, corazza: gioco.robot.corazza, reattore: gioco.robot.reattore } });
     };
   });
@@ -522,7 +534,13 @@ function risultatiMissione(id, ris, m) {
     }
     commenti.push(['Victoria', `${gioco.missioneCorrente.citta} è stata evacuata in ritardo. Il Consiglio vuole spiegazioni.`]);
   }
-  if (ris.vittoria || ris.copilotaSalvo) commentiCopilota(id, ris, commenti);
+  if (ris.vittoria || ris.copilotaSalvo) { commentiCopilota(id, ris, commenti); sbloccaRicordo(id, ris, commenti); }
+  if (ris.colpiSubiti >= 4) { gioco.ferito = true; commenti.push(['Yusuf', 'Costole incrinate e una commozione leggera. Domani ti voglio a riposo: una sola azione.']); }
+  if (gioco.copilota === id && gioco.rapporti[id].sim < 20) {
+    gioco.ritirati.push(id); gioco.copilota = null;
+    commenti.push([nome, 'Ho chiesto il trasferimento. Non riesco più a stare nella tua testa. Mi dispiace.']);
+  }
+  if (m.finale && ris.vittoria) { gioco.missioni.push({ giorno: gioco.giorno, finale: true }); salva(); setTimeout(() => sceltaFinale(id, ris), 300); return; }
   gioco.fondi += guadagno;
   gioco.missioni.push({ giorno: gioco.giorno, ...gioco.missioneCorrente, vittoria: ris.vittoria, citta: ris.citta, copilota: id });
   gioco.missioneCorrente = null; gioco.allarme = false; gioco.azioni = 0;
@@ -586,8 +604,77 @@ function controllaSospetto() {
          ] } } }), 600);
 }
 
+// ---------- ricordi del Drift ----------
+function sbloccaRicordo(id, ris, commenti) {
+  const r = gioco.rapporti[id], lista = RICORDI[id];
+  if (!lista || ris.sincroniaMax < 80 || r.ricordi >= lista.length) return;
+  commenti.push(['Nel Drift hai visto', lista[r.ricordi]]);
+  r.ricordi++;
+  r.con = clamp(r.con + 3, 0, 100);
+}
+
+function apriRicordi() {
+  const conRicordi = Object.keys(RICORDI).filter(id => gioco.rapporti[id].ricordi > 0);
+  finestra(`<h2>Ricordi del Drift</h2>
+    <p>Frammenti di vita dei tuoi copiloti, visti nella loro testa quando la sincronia supera l'80%.</p>
+    ${conRicordi.length ? conRicordi.map(id => `<div class="discorso">${ritrattoHtml(id)}<div><b>${PERSONAGGI[id].nome}</b>
+      ${RICORDI[id].slice(0, gioco.rapporti[id].ricordi).map(t => `<p class="ricordo">${t}</p>`).join('')}
+      ${gioco.rapporti[id].ricordi < RICORDI[id].length ? '<p class="ricordo ignoto">...</p>' : ''}</div></div>`).join('')
+      : '<p class="ricordo ignoto">Nessun ricordo ancora. Combatti con un copilota e porta la sincronia oltre l\'80%.</p>'}
+    <button class="btn secondario" data-a="esci">Chiudi</button>`, b => { b.querySelector('[data-a=esci]').onclick = chiudiFinestra; });
+}
+
+// ---------- Operazione Faglia: i finali ----------
+function sceltaFinale(id, ris) {
+  mostra(''); $('#risultati').classList.remove('vis');
+  if (gioco.patto) {
+    dialogo('predicatore', { inizio: 'a', nodi: { a: {
+      testo: "Il Guardiano è caduto. La carica è pronta, il tuo dito è sul pulsante. Ma io sono nella tua testa, pilota. Ricordi la promessa? Lascia andare il Drift. Lascia aperta la porta.",
+      scelte: [
+        { t: 'Chiudi la Faglia.', esegui: () => finale(gioco.carriera.traditore > 8 ? 'redento' : via(), id, ris) },
+        { t: 'Lascia aperta la Faglia.', esegui: () => finale('traditore', id, ris) }
+      ] } } });
+  } else finale(via(), id, ris);
+}
+
+function via() {
+  const c = gioco.carriera;
+  return c.gloria > c.eroe ? 'gloria' : 'eroe';
+}
+
+const FINALI = {
+  eroe: { titolo: 'La Faglia è chiusa', testo: n => `La carica esplode nel cuore della ferita e il mare torna buio. Per la prima volta da vent'anni, nessuna sirena. Nelle città che hai difeso nessuno conosce il tuo nome, ma i bambini giocano sulle spiagge. Quando ti chiedono chi ha chiuso la Faglia, ${n} risponde per te: "Qualcuno che metteva la città prima di tutto."` },
+  gloria: { titolo: 'La leggenda della Faglia', testo: n => `La carica al plasma illumina l'oceano fino all'orizzonte, e le telecamere riprendono tutto. Il tuo volto è sui manifesti di ogni città costiera, gli sponsor si contendono il tuo nome. Victoria Ashcombe ti stringe la mano davanti ai giornalisti, poi ti consegna il conto dei quartieri distrutti. ${n} ride: "Ne è valsa la pena?"` },
+  traditore: { titolo: 'La porta resta aperta', testo: n => `Lasci andare il Drift. La carica non esplode. Dal fondo sale una luce blu, poi un'altra, poi cento. Nelle cuffie Jun-ho urla il tuo nome. Il Predicatore sorride nella tua testa: il vecchio mondo ha smesso di resistere. ${n} ti guarda dall'altra capsula e capisce tutto, troppo tardi.` },
+  redento: { titolo: 'Redenzione', testo: n => `Il Predicatore urla nella tua testa, ma tu premi il pulsante. La Faglia si chiude e la sua voce si spegne con lei. Hai fatto patti oscuri, hai mentito, ti sei staccato quando non dovevi. Ma all'ultimo istante hai scelto il mondo. ${n} ti stringe la mano nella capsula: "Lo sapevo che saresti tornato."` }
+};
+
+function finale(tipo, id, ris) {
+  Audio.musica(false);
+  if (tipo === 'traditore') Audio.sconfitta(); else Audio.vittoria();
+  const nome = PERSONAGGI[id].nome.split(' ')[0];
+  const f = FINALI[tipo];
+  const complice = gioco.complice === id && tipo !== 'traditore' ? `<p>Il segreto che ${nome} ha custodito per te resterà sepolto con la Faglia.</p>` : '';
+  try { localStorage.removeItem(CHIAVE); } catch (e) { /* niente */ }
+  cambiaScena(new Combattimento(renderer, { demo: true })); base = null;
+  finestra(`<h2 class="${tipo === 'traditore' ? 'ko' : 'ok'}">${f.titolo}</h2><p class="testo-finale">${genere(f.testo(nome))}</p>${complice}
+    <div class="ris-dati">
+      <div><span>Pilota</span><b>${gioco.giocatore.nome}</b></div>
+      <div><span>Copilota</span><b>${PERSONAGGI[id].nome}</b></div>
+      <div><span>Giorni</span><b>${gioco.giorno}</b></div>
+      <div><span>Kaiju abbattuti</span><b>${gioco.kaijuAbbattuti}</b></div>
+      <div><span>Compagni caduti</span><b>${gioco.morti.length}</b></div>
+      <div><span>Finale</span><b>${f.titolo}</b></div>
+    </div>
+    <p class="avviso-testo">Campagna conclusa. Ci sono altri finali da scoprire.</p>
+    <button class="btn primario" data-a="fine">Torna al titolo</button>`, b => {
+    b.querySelector('[data-a=fine]').onclick = () => { chiudiFinestra(); gioco = null; titolo_(); };
+  });
+}
+
 // ---------- fine della partita ----------
 function gameOver(titolo, testo) {
+  Audio.sconfitta();
   const c = gioco.carriera;
   const via = c.traditore > Math.max(c.eroe, c.gloria) ? 'Traditore' : c.gloria > c.eroe ? 'In cerca di gloria' : 'Eroe';
   try { localStorage.removeItem(CHIAVE); } catch (e) { /* niente */ }
@@ -607,6 +694,12 @@ function gameOver(titolo, testo) {
   });
 }
 
+// ---------- audio ----------
+const btnAudio = $('#btn-audio');
+const iconaAudio = () => { btnAudio.textContent = Audio.muto ? '🔇' : '🔊'; };
+btnAudio.onclick = () => { Audio.alterna(); iconaAudio(); };
+iconaAudio();
+
 // ---------- menu in gioco ----------
 $('#btn-menu').onclick = () => { if (confirm('Tornare al menu principale? La partita è salvata.')) { salva(); titolo(); } };
 
@@ -616,6 +709,6 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
 }
 
 // strumenti di test: aggiungi ?debug all'indirizzo
-if (location.search.includes('debug')) window.RIFTFALL = { get gioco() { return gioco; }, apriSimulatore, parla, punto, cerimoniaDiploma, apriOfficina, apriComando, nuovoGiorno, gameOver, get scena() { return scenaAttiva; } };
+if (location.search.includes('debug')) window.RIFTFALL = { get gioco() { return gioco; }, apriSimulatore, parla, punto, cerimoniaDiploma, apriOfficina, sceltaFinale, apriRicordi, apriComando, nuovoGiorno, gameOver, get scena() { return scenaAttiva; } };
 
 titolo();

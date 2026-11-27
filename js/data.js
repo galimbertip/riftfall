@@ -409,3 +409,51 @@ export const ALTRE_BATTUTE = {
 // Categorie dei kaiju nelle missioni vere
 export const NOMI_KAIJU = ['Scogliera', 'Lamantino', 'Abisso Nero', 'Corallo', 'Marea Rossa', 'Spaccaonde', 'Medusa', 'Leviatano'];
 export const CITTA = ['Genova', 'Marsiglia', 'Lisbona', 'Napoli', 'Barcellona', 'Valencia', 'Atene', 'Palermo'];
+
+// ------------------------------------------------------------
+//  V.0.3.0 — ricordi del Drift: 3 frammenti per cadetto.
+//  Si sbloccano uno alla volta combattendo con quel copilota
+//  quando la sincronia arriva almeno all'80%.
+// ------------------------------------------------------------
+export const RICORDI = {
+  kaito: [
+    'Una sala d\'attesa d\'ospedale a Osaka. Un bambino stringe il casco da pilota del fratello maggiore, troppo grande per lui.',
+    'Un hangar vuoto. Kaito, a sedici anni, che si allena di notte da solo davanti a uno schermo: le registrazioni dell\'ultimo combattimento del fratello, in loop.',
+    'La baia di Tokyo, dall\'alto. Un robot che affonda lentamente. Una voce alla radio: "Kaito, scusami." Poi solo statico.'
+  ],
+  sofia: [
+    'Una cucina piena di gente che ride. Una nonna che impasta e canta in ungherese. Fuori dalla finestra, il mare dove prima c\'era la pianura.',
+    'Le sirene di Szeged. Sofia che corre controcorrente, verso il porto, per cercare il fratellino. Lo trova. Non trova la casa.',
+    'Una lettera mai spedita, scritta a matita: "Non avrò mai paura del mare. Il mare deve avere paura di me."'
+  ],
+  malik: [
+    'Il caldo di un incendio a Lagos. Le mani di Malik che sollevano una trave. Sotto, una bambina che lo guarda senza piangere.',
+    'Un registro dei soccorsi: ventidue nomi scritti a mano. Malik li conosce tutti a memoria. Ogni sera li ripete prima di dormire.',
+    'Un funerale con trecento bare. Malik in divisa da pompiere che si toglie il casco e lo lascia sull\'ultima bara. Il giorno dopo firma per il programma.'
+  ],
+  rhea: [
+    'Un villaggio di pescatori sulla costa di Oaxaca. Di notte la madre di Rhea scende in spiaggia e parla al mare. A volte il mare risponde con una luce blu.',
+    'Una stanza piena di candele. Persone incappucciate. Al centro, un uomo con gli occhi che brillano come il fondo dell\'oceano: il Predicatore. Rhea, a quindici anni, in prima fila.',
+    'Una notte all\'accademia. Rhea che scrive un messaggio cifrato su un terminale: i turni di guardia dell\'hangar. Esita. Poi preme "invia".'
+  ],
+  priya: [
+    'Un ospedale da campo a Chennai dopo un attacco. Priya che ricuce ferite per trentasei ore di fila, senza fermarsi.',
+    'Un soldato giovanissimo che le stringe la mano: "Dottoressa, ci sono i robot adesso, vero? Non succederà più?" Priya che annuisce. Mentendo.',
+    'Una domanda di trasferimento compilata e strappata tre volte. La quarta volta Priya la consegna: "Voglio fermarli prima che arrivino in corsia."'
+  ],
+  dmitri: [
+    'Il ronzio di un sommergibile a cinquecento metri di profondità. Dmitri al sonar che sente un battito. Enorme. Lento. Sotto di loro.',
+    'Il capitano che ordina silenzio radio. Il battito che si avvicina. Dmitri che trattiene il respiro per un tempo che sembra un\'ora.',
+    'La superficie, finalmente. Il sommergibile è l\'unico rientrato della flotta. Dmitri non ha mai raccontato a nessuno cosa ha visto dall\'oblò.'
+  ],
+  lena: [
+    'Una lavagna coperta di equazioni. Una Lena bambina che corregge un errore del padre, professore a Kiel. Lui ride, orgoglioso.',
+    'Kiel sott\'acqua. Lena che calcola, da sola, le traiettorie dell\'onda per l\'evacuazione. I numeri salvano quattromila persone. Non suo padre.',
+    'Un quaderno con un\'unica pagina scritta a mano, senza numeri: "Non tutto si calcola." Lena lo tiene sempre nella tasca della tuta.'
+  ],
+  tommaso: [
+    'Una trattoria nel centro storico di Genova. Il padre di Tommaso che pesta il basilico nel mortaio e canta De André, stonato.',
+    'La trattoria allagata. Tommaso che salva il mortaio di marmo e nient\'altro. Lo porta ancora con sé, nell\'armadietto dell\'accademia.',
+    'Tommaso che fa ridere tutto il campo profughi con uno spettacolo improvvisato. Dietro il sipario, da solo, piange in silenzio.'
+  ]
+};

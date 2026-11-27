@@ -1,9 +1,9 @@
 // RIFTFALL · GPverse — service worker
 // Cambia CACHE a ogni nuova versione (uguale a VERSIONE in js/version.js)
-const CACHE = 'riftfall-V.0.2.0';
+const CACHE = 'riftfall-V.0.3.0';
 const FILE = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
-  'js/main.js', 'js/version.js', 'js/data.js', 'js/figure.js', 'js/base.js', 'js/combat.js',
+  'js/main.js', 'js/version.js', 'js/data.js', 'js/figure.js', 'js/base.js', 'js/combat.js', 'js/audio.js',
   'vendor/three.module.min.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/icon.svg'
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE))); self.skipWaiting(); });

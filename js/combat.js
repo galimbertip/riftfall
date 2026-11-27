@@ -2,6 +2,7 @@
 //  RIFTFALL — combattimento in cabina (prima persona)
 // ============================================================
 import * as THREE from 'three';
+import { Audio } from './audio.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -11,7 +12,8 @@ const ATTACCHI = {
   sx:    { nome: 'Artiglio da sinistra', icona: '⟸', danno: 14, schiva: ['dx'],        para: true,  carica: 0.95 },
   dx:    { nome: 'Artiglio da destra',   icona: '⟹', danno: 14, schiva: ['sx'],        para: true,  carica: 0.95 },
   morso: { nome: 'Morso',                icona: '▼', danno: 20, schiva: [],            para: true,  carica: 1.15 },
-  coda:  { nome: 'Colpo di coda',        icona: '≋', danno: 16, schiva: ['sx', 'dx'],  para: false, carica: 1.05 }
+  coda:  { nome: 'Colpo di coda',        icona: '≋', danno: 16, schiva: ['sx', 'dx'],  para: false, carica: 1.05 },
+  acido: { nome: 'Sputo acido',          icona: '☣', danno: 18, schiva: ['sx', 'dx'],  para: false, carica: 1.0 }
 };
 
 export class Combattimento {
@@ -23,7 +25,7 @@ export class Combattimento {
     this.pot = Object.assign({ pugni: 0, corazza: 0, reattore: 0 }, opzioni.potenziamenti || {});
     this.tough = 1 + 0.4 * (this.cat - 1);                                   // il kaiju incassa di più
     this.forza = (1 + 0.25 * (this.cat - 1)) * (1 - 0.12 * this.pot.corazza); // e colpisce più forte
-    this.rapid = 1 - 0.1 * (this.cat - 1);                                   // e più spesso
+    this.rapid = Math.max(0.7, 1 - 0.1 * (this.cat - 1));                                 // e più spesso
     this.demo = !!opzioni.demo;
     this.t = 0;
     this.scene = new THREE.Scene();
@@ -48,6 +50,7 @@ export class Combattimento {
       this.conn = clamp(c.connessione, 5, 100);
       this.stato.sincronia = this.conn * 0.35;
       this.creaHud();
+      Audio.pioggia(true); Audio.musica(true);
       this.bindInput();
     } else {
       this.posDemo();
@@ -76,7 +79,8 @@ export class Combattimento {
     // città ai lati della baia
     this.palazzi = [];
     const texFinestre = creaTexFinestre();
-    for (let i = 0; i < 46; i++) {
+    if (this.o.finale) this.costruisciFaglia();
+    for (let i = 0; i < (this.o.finale ? 0 : 46); i++) {
       const lato = i % 2 ? 1 : -1;
       const w = rand(5, 11), h = rand(14, 55), d = rand(5, 11);
       const m = new THREE.MeshStandardMaterial({ color: '#1a2130', map: texFinestre, emissive: '#ffffff', emissiveMap: texFinestre, emissiveIntensity: 0.55, roughness: 0.8 });
@@ -108,7 +112,7 @@ export class Combattimento {
   costruisciKaiju() {
     const k = new THREE.Group();
     const pelle = new THREE.MeshStandardMaterial({ color: '#3d5a56', roughness: 0.55, metalness: 0.2, flatShading: true });
-    const coloreGlow = ['#22d3ff', '#7cff4a', '#ff4a8a', '#ffb02e'][Math.min(3, (this.cat || 1) - 1)];
+    const coloreGlow = ['#22d3ff', '#7cff4a', '#ff4a8a', '#ffb02e', '#ff3df0'][Math.min(4, (this.cat || 1) - 1)];
     const glow = new THREE.MeshStandardMaterial({ color: '#0a3d52', emissive: coloreGlow, emissiveIntensity: 2.2 });
     this.glowMat = glow;
     const corpo = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 1), pelle);
@@ -152,9 +156,10 @@ export class Combattimento {
       const seg = new THREE.Mesh(new THREE.SphereGeometry(2.2 - i * 0.25, 8, 6), pelle);
       seg.position.set(0, -i * 0.2, -i * 2.6); coda.add(seg);
     }
-    k.position.set(0, -2, -24);
+    const zBase = -24 - 4 * ((this.cat || 1) - 1);
+    k.position.set(0, -2, zBase);
     k.scale.setScalar(1 + 0.12 * ((this.cat || 1) - 1));
-    this.kaiju = k; this.kaijuBaseZ = -24;
+    this.kaiju = k; this.kaijuBaseZ = zBase;
     this.scene.add(k);
   }
 
@@ -183,6 +188,31 @@ export class Combattimento {
     const luce = new THREE.PointLight('#ffd2a0', 6, 12, 1); luce.position.set(0, 0.5, -1); this.camera.add(luce);
   }
 
+  // la Faglia sotto il mare: una lunga ferita luminosa
+  costruisciFaglia() {
+    const s = this.scene;
+    s.background = new THREE.Color('#0a0410');
+    s.fog = new THREE.FogExp2('#1a0820', 0.011);
+    this.oceano.material.transparent = true; this.oceano.material.opacity = 0.82;
+    const forma = new THREE.Shape();
+    forma.moveTo(-3, 0);
+    const pts = [[-1.5, -40], [-4, -80], [-1, -140], [-3, -220], [3, -220], [1, -140], [4, -80], [1.5, -40], [3, 0]];
+    for (const [x, z] of pts) forma.lineTo(x, z);
+    const geo = new THREE.ShapeGeometry(forma); geo.rotateX(Math.PI / 2);
+    this.faglia = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#ff3df0', transparent: true, opacity: 0.9, side: THREE.DoubleSide }));
+    this.faglia.position.set(0, -2.5, -10); this.faglia.scale.set(4, 1, 1);
+    s.add(this.faglia);
+    const luce = new THREE.PointLight('#ff3df0', 120, 200, 1); luce.position.set(0, -1, -40); s.add(luce);
+    this.luceFaglia = luce;
+    // rovine di vecchie piattaforme
+    const ruggine = new THREE.MeshStandardMaterial({ color: '#3a2a22', roughness: 0.9 });
+    for (let i = 0; i < 10; i++) {
+      const lato = i % 2 ? 1 : -1, h = rand(6, 20);
+      const r = new THREE.Mesh(new THREE.BoxGeometry(rand(3, 6), h, rand(3, 6)), ruggine);
+      r.position.set(lato * rand(28, 60), h / 2 - 3, rand(-110, 0)); r.rotation.z = rand(-0.3, 0.3); s.add(r);
+    }
+  }
+
   // ---------- HUD ----------
   creaHud() {
     const c = this.o.copilota;
@@ -191,7 +221,7 @@ export class Combattimento {
     h.innerHTML = `
       <div class="hud-top">
         ${this.o.simulazione ? '<div class="tag-sim">SIMULAZIONE</div>' : ''}
-        <div class="barra-wrap"><span>${this.o.nomeKaiju ? this.o.nomeKaiju.toUpperCase() + ' · ' : 'KAIJU · '}CAT. ${['I', 'II', 'III', 'IV'][Math.min(3, this.cat - 1)]}</span><div class="barra"><i id="b-kaiju"></i></div>
+        <div class="barra-wrap"><span>${this.o.nomeKaiju ? this.o.nomeKaiju.toUpperCase() + ' · ' : 'KAIJU · '}CAT. ${['I', 'II', 'III', 'IV', 'V'][Math.min(4, this.cat - 1)]}</span><div class="barra"><i id="b-kaiju"></i></div>
           <div class="barra sottile"><i id="b-equil"></i></div><small>equilibrio</small></div>
       </div>
       <div id="avviso" class="avviso"></div>
@@ -287,6 +317,7 @@ export class Combattimento {
   colpisci(lato) {
     const st = this.stato; if (st.finito) return;
     this.pugni[lato].anim = 1;
+    Audio.pugno();
     const k = this.kaiju;
     // il kaiju si difende: i pugni fanno male davvero solo in contrattacco o quando è sbilanciato
     let molt = 1 + st.sincronia / 100;
@@ -322,6 +353,7 @@ export class Combattimento {
     const st = this.stato;
     if (st.schivaT > 0) return;
     st.schiva = dir; st.schivaT = 0.5;
+    Audio.schiva();
   }
 
   plasma() {
@@ -333,6 +365,7 @@ export class Combattimento {
     st.citta = clamp(st.citta + 12, 0, 100);
     this.danneggiaCitta(2);
     this.raggio = 0.6;
+    Audio.plasma();
     this.shake = 0.6;
     this.messaggio('COLPO AL PLASMA! Il quartiere dietro al kaiju brucia.', 2);
   }
@@ -362,7 +395,16 @@ export class Combattimento {
     const possibili = ['morso', 'coda'];
     if (!this.bracciK.sx.rotto) possibili.push('sx', 'sx');
     if (!this.bracciK.dx.rotto) possibili.push('dx', 'dx');
-    const tipo = possibili[Math.floor(Math.random() * possibili.length)];
+    if (this.cat >= 3) possibili.push('acido', 'acido');
+    let tipo = possibili[Math.floor(Math.random() * possibili.length)];
+    // combo: dalla categoria IV dopo un artiglio può arrivare subito l'altro
+    if (this.prossimaCombo) { tipo = this.prossimaCombo; this.prossimaCombo = null; }
+    else if (this.cat >= 4 && (tipo === 'sx' || tipo === 'dx') && Math.random() < 0.45) {
+      const altro = tipo === 'sx' ? 'dx' : 'sx';
+      if (!this.bracciK[altro].rotto) this.prossimaCombo = altro;
+    }
+    if (tipo === 'morso') Audio.ruggito();
+    if (tipo === 'acido') Audio.acido();
     const furia = st.kaijuHp < 40 ? 0.8 : 1;
     st.attacco = { tipo, t: 0, carica: ATTACCHI[tipo].carica * furia * (1 - 0.06 * (this.cat - 1)) };
     const av = this.el('avviso');
@@ -381,6 +423,7 @@ export class Combattimento {
       // il colpo a vuoto finisce sulla città
       if (Math.random() < 0.55) { st.citta = clamp(st.citta + 5, 0, 100); this.danneggiaCitta(1); this.messaggio('Schivato! Ma il colpo ha preso un palazzo.', 1.4); }
       else this.messaggio('Schivata perfetta! Contrattacca!', 1.2);
+      if (this.prossimaCombo) this.messaggio('COMBO! Arriva l\'altro artiglio!', 1);
       return;
     }
     if (st.para && a.para) {
@@ -388,13 +431,15 @@ export class Combattimento {
       st.hp -= Math.max(2, d); st.equilibrio += 8; st.contro = 0.6;
       this.shake = 0.3;
       this.messaggio('Parato! La città è salva.', 1);
+      Audio.parata();
       return;
     }
     st.hp -= a.danno * this.forza; st.colpiSubiti++;
     st.sincronia -= 12;
     this.shake = 0.8;
-    const f = this.el('flash'); f.classList.remove('on'); void f.offsetWidth; f.classList.add('on');
-    if (st.para && !a.para) this.messaggio('La coda non si para: schiva!', 1.4);
+    Audio.colpoSubito();
+    const f = this.el('flash'); f.className = 'flash' + (st.attacco.tipo === 'acido' ? ' verde' : ''); void f.offsetWidth; f.classList.add('on');
+    if (st.para && !a.para) this.messaggio(st.attacco.tipo === 'acido' ? "L'acido non si para: schiva!" : 'La coda non si para: schiva!', 1.4);
   }
 
   update(dt) {
@@ -415,7 +460,7 @@ export class Combattimento {
     if (st.attacco) {
       st.attacco.t += dt;
       if (st.attacco.t >= st.attacco.carica) { this.risolviAttacco(); st.attacco.colpo = 0.35; st.attacco.t = -99; }
-      if (st.attacco.t < -90) { st.attacco.colpo -= dt; if (st.attacco.colpo <= 0) { st.attacco = null; st.prossimo = rand(1.3, 2.4) * (st.kaijuHp < 40 ? 0.75 : 1) * this.rapid; } }
+      if (st.attacco.t < -90) { st.attacco.colpo -= dt; if (st.attacco.colpo <= 0) { st.attacco = null; st.prossimo = this.prossimaCombo ? 0.15 : rand(1.3, 2.4) * (st.kaijuHp < 40 ? 0.75 : 1) * this.rapid; } }
     } else if (st.stordito <= 0) {
       st.prossimo -= dt;
       if (st.prossimo <= 0) this.scegliAttacco();
@@ -455,6 +500,7 @@ export class Combattimento {
     }
     this.luceArancio.intensity = Math.max(0, this.luceArancio.intensity - dt * 50);
     this.glowMat.emissiveIntensity = 1.8 + Math.sin(this.t * 3) * 0.5;
+    if (this.luceFaglia) { this.luceFaglia.intensity = 100 + Math.sin(this.t * 1.7) * 40; this.faglia.material.opacity = 0.7 + Math.sin(this.t * 2.3) * 0.2; }
   }
 
   animaKaijuIdle() {
@@ -479,6 +525,7 @@ export class Combattimento {
       const colpo = a.t < -90;
       if (a.tipo === 'sx' || a.tipo === 'dx') pose[a.tipo] = colpo ? -1.3 : 1.4 * carica;
       if (a.tipo === 'morso') { tTesta = colpo ? 0.4 : -0.35 * carica; mand = colpo ? 0.1 : 0.7 * carica; if (colpo) k.position.z = this.kaijuBaseZ + 6; }
+      if (a.tipo === 'acido') { tTesta = colpo ? 0.3 : -0.5 * carica; mand = colpo ? 0.8 : 0.4 * carica; }
       if (a.tipo === 'coda') { rotY = colpo ? -Math.PI * 0.9 : -0.5 * carica; codaY = colpo ? 1.2 : -0.4; }
     }
     for (const [lato, br] of Object.entries(this.bracciK)) {
@@ -527,6 +574,8 @@ export class Combattimento {
   fine(vittoria) {
     const st = this.stato; st.finito = true; st.vittoria = vittoria;
     this.el('avviso').className = 'avviso';
+    if (vittoria) { Audio.ruggito(true); setTimeout(() => Audio.vittoria(), 1200); } else Audio.sconfitta();
+    Audio.musica(false);
     this.messaggio(vittoria ? 'KAIJU ABBATTUTO' : this.o.reale ? 'ROBOT DISTRUTTO' : 'SIMULAZIONE FALLITA: robot distrutto', 3);
     setTimeout(() => this.o.onFine && this.o.onFine(this.risultato()), 2600);
   }
@@ -583,6 +632,7 @@ export class Combattimento {
   dispose() {
     removeEventListener('keydown', this._kd); removeEventListener('keyup', this._ku);
     if (this.hud) this.hud.remove();
+    Audio.musica(false); Audio.pioggia(false);
     this.scene.traverse(o => { if (o.geometry) o.geometry.dispose(); });
   }
 

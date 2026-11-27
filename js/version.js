@@ -5,9 +5,22 @@
 //  e aggiorna VERSIONE. La stessa storia è in CHANGELOG.md.
 // ============================================================
 
-export const VERSIONE = 'V.0.2.0';
+export const VERSIONE = 'V.0.3.0';
 
 export const STORIA_VERSIONI = [
+  {
+    versione: 'V.0.3.0',
+    data: '2026-11-27',
+    note: [
+      "Ricordi del Drift: con la sincronia oltre l'80% vedi frammenti della vita del copilota (3 per ogni cadetto), raccolti nel diario \"Ricordi del Drift\".",
+      "Nuovi attacchi: dalla categoria III lo sputo acido (non si para, si schiva), dalla IV le combo di artigli.",
+      "Ferite: se in missione incassi 4 colpi o più, il giorno dopo hai una sola azione.",
+      "Ritiri: un copilota con simpatia sotto 20 dopo una missione chiede il trasferimento.",
+      "Operazione Faglia: dopo 5 kaiju abbattuti, scontro finale sopra la Faglia contro il Guardiano (categoria V).",
+      "Quattro finali: eroe, gloria, traditore e redenzione (se hai fatto il patto, all'ultimo puoi ancora scegliere).",
+      "Audio sintetizzato: pioggia, pugni, parate, ruggiti, acido, plasma, allarme e sottofondo di combattimento; pulsante per togliere il volume."
+    ]
+  },
   {
     versione: 'V.0.2.0',
     data: '2026-11-27',

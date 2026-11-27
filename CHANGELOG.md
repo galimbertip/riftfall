@@ -2,6 +2,15 @@
 
 Formato: V.major.minor.patch. La stessa storia è in `js/version.js` e si vede nel gioco (menu → Storia delle versioni).
 
+## V.0.3.0 — 2026-11-27
+- Ricordi del Drift: con la sincronia oltre l'80% vedi frammenti della vita del copilota (3 per ogni cadetto), raccolti nel diario "Ricordi del Drift".
+- Nuovi attacchi: dalla categoria III lo sputo acido (non si para, si schiva), dalla IV le combo di artigli.
+- Ferite: se in missione incassi 4 colpi o più, il giorno dopo hai una sola azione.
+- Ritiri: un copilota con simpatia sotto 20 dopo una missione chiede il trasferimento.
+- Operazione Faglia: dopo 5 kaiju abbattuti, scontro finale sopra la Faglia contro il Guardiano (categoria V).
+- Quattro finali: eroe, gloria, traditore e redenzione (se hai fatto il patto, all'ultimo puoi ancora scegliere).
+- Audio sintetizzato: pioggia, pugni, parate, ruggiti, acido, plasma, allarme e sottofondo di combattimento; pulsante per togliere il volume.
+
 ## V.0.2.0 — 2026-11-27
 - Tutti i 16 personaggi nella base, ciascuno con i suoi dialoghi; i cadetti principali hanno una seconda conversazione dal giorno 2.
 - Giornate con 3 azioni: parlare e allenarsi costano un'azione; il simulatore chiude la giornata; il dormitorio porta al giorno dopo.
