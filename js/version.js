@@ -5,9 +5,16 @@
 //  e aggiorna VERSIONE. La stessa storia è in CHANGELOG.md.
 // ============================================================
 
-export const VERSIONE = 'V.0.3.0';
+export const VERSIONE = 'V.0.3.1';
 
 export const STORIA_VERSIONI = [
+  {
+    versione: 'V.0.3.1',
+    data: '2026-12-21',
+    note: [
+      "Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)",
+    ],
+  },
   {
     versione: 'V.0.3.0',
     data: '2026-11-27',

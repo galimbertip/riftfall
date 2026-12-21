@@ -2,6 +2,9 @@
 
 Formato: V.major.minor.patch. La stessa storia è in `js/version.js` e si vede nel gioco (menu → Storia delle versioni).
 
+## V.0.3.1 — 2026-12-21
+- Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)
+
 ## V.0.3.0 — 2026-11-27
 - Ricordi del Drift: con la sincronia oltre l'80% vedi frammenti della vita del copilota (3 per ogni cadetto), raccolti nel diario "Ricordi del Drift".
 - Nuovi attacchi: dalla categoria III lo sputo acido (non si para, si schiva), dalla IV le combo di artigli.

@@ -1,6 +1,6 @@
 // RIFTFALL · GPverse — service worker
 // Cambia CACHE a ogni nuova versione (uguale a VERSIONE in js/version.js)
-const CACHE = 'riftfall-V.0.3.0';
+const CACHE = 'riftfall-V.0.3.1';
 const FILE = [
   './', 'index.html', 'css/style.css', 'manifest.webmanifest',
   'js/main.js', 'js/version.js', 'js/data.js', 'js/figure.js', 'js/base.js', 'js/combat.js', 'js/audio.js',
@@ -8,7 +8,7 @@ const FILE = [
 ];
 self.addEventListener('install', e => { e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILE))); self.skipWaiting(); });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE).map(x => caches.delete(x)))));
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('riftfall-') && x !== CACHE).map(x => caches.delete(x)))));
   self.clients.claim();
 });
 // prima la rete (così gli aggiornamenti arrivano subito), poi la cache se sei offline
