@@ -3,17 +3,20 @@
 // ============================================================
 import * as THREE from 'three';
 import { Audio } from './audio.js';
+import { ICONE } from './icone.js';
+import { creaKaiju, creaPugno, matRobot } from './colossi.js';
+import { creaCielo, creaMare, creaPalazzo, creaOrizzonte, creaIncendio, creaCabina, Scintille, alone, DIR_LUNA } from './mondo.js';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rand = (a, b) => a + Math.random() * (b - a);
 
 // Attacchi del kaiju: da dove arriva e come ci si difende
 const ATTACCHI = {
-  sx:    { nome: 'Artiglio da sinistra', icona: '⟸', danno: 14, schiva: ['dx'],        para: true,  carica: 0.95 },
-  dx:    { nome: 'Artiglio da destra',   icona: '⟹', danno: 14, schiva: ['sx'],        para: true,  carica: 0.95 },
-  morso: { nome: 'Morso',                icona: '▼', danno: 20, schiva: [],            para: true,  carica: 1.15 },
-  coda:  { nome: 'Colpo di coda',        icona: '≋', danno: 16, schiva: ['sx', 'dx'],  para: false, carica: 1.05 },
-  acido: { nome: 'Sputo acido',          icona: '☣', danno: 18, schiva: ['sx', 'dx'],  para: false, carica: 1.0 }
+  sx:    { nome: 'Artiglio da sinistra', icona: ICONE.artiglioSx, danno: 14, schiva: ['dx'],        para: true,  carica: 0.95 },
+  dx:    { nome: 'Artiglio da destra',   icona: ICONE.artiglioDx, danno: 14, schiva: ['sx'],        para: true,  carica: 0.95 },
+  morso: { nome: 'Morso',                icona: ICONE.morso, danno: 20, schiva: [],            para: true,  carica: 1.15 },
+  coda:  { nome: 'Colpo di coda',        icona: ICONE.coda, danno: 16, schiva: ['sx', 'dx'],  para: false, carica: 1.05 },
+  acido: { nome: 'Sputo acido',          icona: ICONE.acido, danno: 18, schiva: ['sx', 'dx'],  para: false, carica: 1.0 }
 };
 
 export class Combattimento {
@@ -60,43 +63,36 @@ export class Combattimento {
   // ---------- MONDO ----------
   costruisciMondo() {
     const s = this.scene;
+    const f = !!this.o.finale;
     s.background = new THREE.Color('#05080f');
-    s.fog = new THREE.FogExp2('#0a1220', 0.012);
-    s.add(new THREE.HemisphereLight('#6d8fc4', '#10141c', 1.6));
-    const luna = new THREE.DirectionalLight('#b8d4ff', 2.6);
-    luna.position.set(-30, 60, 40); s.add(luna);
+    s.fog = new THREE.FogExp2(f ? '#2a0f33' : '#152736', f ? 0.011 : 0.0105);
+    s.add(new THREE.HemisphereLight(f ? '#a07cc4' : '#86a8d6', '#3a2a1e', 1.6));
+    const chiave = new THREE.DirectionalLight('#d6e4ff', 2.3); chiave.position.set(-26, 46, 44); s.add(chiave);
+    // controluce della luna: stacca il kaiju dallo sfondo
+    this.controluce = new THREE.DirectionalLight(f ? '#ff8cf0' : '#7fd8ff', 3.4); this.controluce.position.copy(DIR_LUNA).multiplyScalar(80).setY(46); s.add(this.controluce);
     this.luceArancio = new THREE.PointLight('#ff8a3c', 0, 160, 1);
-    const riempi = new THREE.PointLight('#5fd0ff', 60, 90, 1); riempi.position.set(0, 22, -8); s.add(riempi);
     this.luceArancio.position.set(0, 12, -5); s.add(this.luceArancio);
+    this.cielo = creaCielo(f); s.add(this.cielo);
+    this.lampo = 0; this.prossimoLampo = rand(5, 11);
 
     // oceano
-    const geo = new THREE.PlaneGeometry(420, 420, 90, 90);
-    geo.rotateX(-Math.PI / 2);
-    this.oceano = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#0b2236', roughness: 0.35, metalness: 0.6, flatShading: true }));
-    this.oceanoBase = geo.attributes.position.array.slice();
+    this.oceano = creaMare(f);
     s.add(this.oceano);
 
     // città ai lati della baia
-    this.palazzi = [];
-    const texFinestre = creaTexFinestre();
+    this.palazzi = []; this.incendi = [];
     if (this.o.finale) this.costruisciFaglia();
     for (let i = 0; i < (this.o.finale ? 0 : 46); i++) {
       const lato = i % 2 ? 1 : -1;
       const w = rand(5, 11), h = rand(14, 55), d = rand(5, 11);
-      const m = new THREE.MeshStandardMaterial({ color: '#1a2130', map: texFinestre, emissive: '#ffffff', emissiveMap: texFinestre, emissiveIntensity: 0.55, roughness: 0.8 });
-      const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
+      const b = creaPalazzo(w, h, d);
       const x = lato * rand(26, 70), z = rand(-120, 10);
-      b.geometry.translate(0, h / 2, 0);
       b.position.set(x, -1, z);
-      b.userData = { h, crollo: 0, distrutto: false };
+      b.userData = { h, d, crollo: 0, distrutto: false };
       s.add(b); this.palazzi.push(b);
     }
     // skyline lontano
-    for (let i = 0; i < 40; i++) {
-      const h = rand(20, 80);
-      const b = new THREE.Mesh(new THREE.BoxGeometry(rand(6, 14), h, 8), new THREE.MeshBasicMaterial({ color: '#0d1422' }));
-      b.position.set(rand(-200, 200), h / 2 - 2, rand(-260, -200)); s.add(b);
-    }
+    if (!f) s.add(creaOrizzonte());
 
     // pioggia
     const N = 2200, pos = new Float32Array(N * 6);
@@ -105,57 +101,15 @@ export class Combattimento {
       pos.set([x, y, z, x + 0.15, y + 1.6, z], i * 6);
     }
     const pg = new THREE.BufferGeometry(); pg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    this.pioggia = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ color: '#7f9cc4', transparent: true, opacity: 0.35 }));
+    this.pioggia = new THREE.LineSegments(pg, new THREE.LineBasicMaterial({ color: '#a9c2e0', transparent: true, opacity: 0.3 }));
     s.add(this.pioggia);
   }
 
   costruisciKaiju() {
-    const k = new THREE.Group();
-    const pelle = new THREE.MeshStandardMaterial({ color: '#3d5a56', roughness: 0.55, metalness: 0.2, flatShading: true });
-    const coloreGlow = ['#22d3ff', '#7cff4a', '#ff4a8a', '#ffb02e', '#ff3df0'][Math.min(4, (this.cat || 1) - 1)];
-    const glow = new THREE.MeshStandardMaterial({ color: '#0a3d52', emissive: coloreGlow, emissiveIntensity: 2.2 });
-    this.glowMat = glow;
-    const corpo = new THREE.Mesh(new THREE.IcosahedronGeometry(7, 1), pelle);
-    corpo.scale.set(1.15, 1.5, 0.9); corpo.position.y = 8; k.add(corpo);
-    // spine dorsali luminose
-    for (let i = 0; i < 6; i++) {
-      const sp = new THREE.Mesh(new THREE.ConeGeometry(0.9, 4 - i * 0.3, 5), glow);
-      sp.position.set(0, 16 - i * 2.2, -4.5 - i * 0.3); sp.rotation.x = -0.6; k.add(sp);
-    }
-    // testa
-    const testa = new THREE.Group(); testa.position.set(0, 18, 2); k.add(testa); this.testa = testa;
-    const cranio = new THREE.Mesh(new THREE.IcosahedronGeometry(3.4, 1), pelle);
-    cranio.scale.set(1.3, 0.85, 1.4); testa.add(cranio);
-    for (const s of [-1, 1]) {
-      const occhio = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 8), glow);
-      occhio.scale.set(1.4, 0.6, 0.6); occhio.position.set(s * 2, 0.6, 3.6); testa.add(occhio);
-    }
-    const mascella = new THREE.Mesh(new THREE.BoxGeometry(5, 1.2, 4.5), pelle);
-    mascella.position.set(0, -2, 2.2); testa.add(mascella); this.mascella = mascella;
-    for (let i = -2; i <= 2; i++) {
-      const dente = new THREE.Mesh(new THREE.ConeGeometry(0.25, 1, 4), new THREE.MeshStandardMaterial({ color: '#d8d4c0' }));
-      dente.position.set(i * 0.9, -1.1, 4.3); dente.rotation.x = Math.PI; testa.add(dente);
-    }
-    // braccia (sx = lato sinistro dello schermo)
-    this.bracciK = {};
-    for (const [lato, s] of [['sx', -1], ['dx', 1]]) {
-      const spalla = new THREE.Group(); spalla.position.set(s * 7.5, 13, 1); k.add(spalla);
-      const omero = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.1, 8, 7), pelle);
-      omero.position.y = -4; spalla.add(omero);
-      const artiglio = new THREE.Group(); artiglio.position.y = -8.5; spalla.add(artiglio);
-      for (let i = -1; i <= 1; i++) {
-        const u = new THREE.Mesh(new THREE.ConeGeometry(0.45, 3.2, 5), glow);
-        u.position.set(i * 0.9, -1.4, 0.6); u.rotation.x = Math.PI + 0.3; artiglio.add(u);
-      }
-      spalla.rotation.z = s * 0.25;
-      this.bracciK[lato] = { spalla, artiglio, s, rotto: false };
-    }
-    // coda
-    const coda = new THREE.Group(); coda.position.set(0, 3, -5); k.add(coda); this.coda = coda;
-    for (let i = 0; i < 7; i++) {
-      const seg = new THREE.Mesh(new THREE.SphereGeometry(2.2 - i * 0.25, 8, 6), pelle);
-      seg.position.set(0, -i * 0.2, -i * 2.6); coda.add(seg);
-    }
+    const K = creaKaiju(this.cat || 1), k = K.gruppo;
+    this.glowMat = K.glow; this.pelleMat = K.pelle; this.coloreKaiju = K.colore;
+    this.testa = K.testa; this.mascella = K.mascella; this.bracciK = K.bracciK; this.coda = K.coda;
+    this.oceano.material.uniforms.bagliore.value.set(K.colore);
     const zBase = -24 - 4 * ((this.cat || 1) - 1);
     k.position.set(0, -2, zBase);
     k.scale.setScalar(1 + 0.12 * ((this.cat || 1) - 1));
@@ -164,36 +118,42 @@ export class Combattimento {
   }
 
   costruisciBracci() {
-    const acciaio = new THREE.MeshStandardMaterial({ color: '#5d6672', metalness: 0.8, roughness: 0.35 });
-    const arancio = new THREE.MeshStandardMaterial({ color: '#c2621c', metalness: 0.5, roughness: 0.4, emissive: '#2a0e00' });
+    const lamiera = matRobot();
+    this.luciPugni = new THREE.MeshBasicMaterial({ color: '#1f7f9c' });
     this.pugni = {};
     for (const [lato, s] of [['sx', -1], ['dx', 1]]) {
-      const g = new THREE.Group();
-      const avambraccio = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.9, 3.2), acciaio);
-      avambraccio.position.z = 1.4; g.add(avambraccio);
-      const fascia = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.3, 0.8), arancio);
-      fascia.position.z = 0.6; g.add(fascia);
-      const pugno = new THREE.Mesh(new THREE.BoxGeometry(1.2, 1.1, 1.1), acciaio);
-      pugno.position.z = -0.6; g.add(pugno);
-      for (let i = 0; i < 4; i++) {
-        const nocca = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.2), arancio);
-        nocca.position.set(-0.42 + i * 0.28, 0.25, -1.2); g.add(nocca);
-      }
-      const base = new THREE.Vector3(s * 1.7, -1.3, -3.6);
-      g.position.copy(base);
-      g.rotation.y = -s * 0.12;
+      const g = creaPugno(s, lamiera, this.luciPugni);
+      const base = new THREE.Vector3(s * 1.7, -1.12, -3.6);
+      g.rotation.set(0.3, -s * 0.2, 0);
       this.camera.add(g);
       this.pugni[lato] = { g, base, anim: 0 };
     }
-    const luce = new THREE.PointLight('#ffd2a0', 6, 12, 1); luce.position.set(0, 0.5, -1); this.camera.add(luce);
+    this.adattaCabina();
+    // effetti: scintille, raggio al plasma, sputo acido
+    this.scintille = new Scintille(this.scene);
+    this.raggioMesh = new THREE.Group(); this.raggioMesh.visible = false;
+    for (const [rg, col, op] of [[0.22, '#d8fbff', 0.9], [0.55, '#29c8ff', 0.45], [1.2, '#1478e6', 0.22]]) {
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(rg, rg * 0.4, 1, 16, 1, true).translate(0, 0.5, 0).rotateX(Math.PI / 2),
+        new THREE.MeshBasicMaterial({ color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, fog: false, side: THREE.DoubleSide }));
+      this.raggioMesh.add(c);
+    }
+    this.bagliorePlasma = alone('#4fc8ff', 13); this.bagliorePlasma.material.depthTest = false; this.bagliorePlasma.visible = false; this.scene.add(this.raggioMesh, this.bagliorePlasma);
+    this.acido = new THREE.Group(); this.acido.visible = false;
+    for (let i = 0; i < 6; i++) { const b = alone(i % 2 ? '#4fd62a' : '#b6ff4a', 3.6 - i * 0.4, 0.95, i > 3); b.position.set(Math.sin(i * 2) * 0.7, Math.cos(i * 3) * 0.6, -i * 1.3); this.acido.add(b); }
+    this.scene.add(this.acido);
+  }
+
+  // la cabina e la posizione dei pugni seguono il formato dello schermo
+  adattaCabina() {
+    if (this.cabina) { this.camera.remove(this.cabina); this.cabina.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) { if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+    this.cabina = creaCabina(this.camera); this.camera.add(this.cabina);
+    const mezza = 3.6 * Math.tan(this.camera.fov * Math.PI / 360) * this.camera.aspect;
+    for (const [lato, p] of Object.entries(this.pugni)) { p.base.x = (lato === 'sx' ? -1 : 1) * Math.min(1.75, mezza * 0.66); p.g.scale.setScalar(Math.min(0.88, mezza * 0.55)); }
   }
 
   // la Faglia sotto il mare: una lunga ferita luminosa
   costruisciFaglia() {
     const s = this.scene;
-    s.background = new THREE.Color('#0a0410');
-    s.fog = new THREE.FogExp2('#1a0820', 0.011);
-    this.oceano.material.transparent = true; this.oceano.material.opacity = 0.82;
     const forma = new THREE.Shape();
     forma.moveTo(-3, 0);
     const pts = [[-1.5, -40], [-4, -80], [-1, -140], [-3, -220], [3, -220], [1, -140], [4, -80], [1.5, -40], [3, 0]];
@@ -233,7 +193,7 @@ export class Combattimento {
       </div>
       <div class="comandi">
         <div class="gruppo">
-          <button data-az="schivaSx" class="btn-schiva">⟸<small>schiva · Q</small></button>
+          <button data-az="schivaSx" class="btn-schiva">${ICONE.schivaSx}<small>schiva · Q</small></button>
           <button data-az="pugnoSx" class="btn-pugno">SX<small>pugno · A</small></button>
         </div>
         <div class="gruppo centro">
@@ -243,7 +203,7 @@ export class Combattimento {
           ${this.o.reale ? '<button data-az="espelli" id="btn-espelli" class="btn-espelli" hidden>ESPULSIONE · P</button>' : ''}
         </div>
         <div class="gruppo">
-          <button data-az="schivaDx" class="btn-schiva">⟹<small>schiva · E</small></button>
+          <button data-az="schivaDx" class="btn-schiva">${ICONE.schivaDx}<small>schiva · E</small></button>
           <button data-az="pugnoDx" class="btn-pugno">DX<small>pugno · D</small></button>
         </div>
       </div>
@@ -334,6 +294,7 @@ export class Combattimento {
       if (st.artigli[lato] <= 0) this.rompiArtiglio(lato);
     }
     k.position.z = this.kaijuBaseZ - 0.6;
+    this.scintille.scoppio(new THREE.Vector3((lato === 'sx' ? -1 : 1) * rand(2, 5), rand(9, 14), this.kaijuBaseZ + 7), st.stordito > 0 || st.contro > 0 ? '#ffb45a' : '#ff8a3c', st.stordito > 0 ? 1.5 : 1);
     this.shake = Math.max(this.shake || 0, 0.15);
     if (st.equilibrio >= 100) {
       st.equilibrio = 0; st.stordito = 2.6;
@@ -384,9 +345,10 @@ export class Combattimento {
       const p = sani.splice(Math.floor(Math.random() * sani.length), 1)[0];
       p.userData.distrutto = true;
       p.material = p.material.clone();
-      p.material.emissive = new THREE.Color('#ff5a1a'); p.material.emissiveMap = null; p.material.emissiveIntensity = 0.6;
+      p.material.emissive = new THREE.Color('#ff6a24'); p.material.emissiveIntensity = 1.1; p.material.color.set('#6a5148');
+      const fuoco = creaIncendio(p.userData.h); fuoco.position.set(p.position.x, -1, p.position.z + p.userData.d / 2 + 2); this.scene.add(fuoco); this.incendi.push(fuoco);
     }
-    this.luceArancio.intensity = 80;
+    this.luceArancio.intensity = 45;
   }
 
   // ---------- LOGICA ----------
@@ -477,13 +439,15 @@ export class Combattimento {
   }
 
   animaMondo(dt) {
-    const p = this.oceano.geometry.attributes.position, b = this.oceanoBase, t = this.t;
-    for (let i = 0; i < p.count; i++) {
-      const x = b[i * 3], z = b[i * 3 + 2];
-      p.array[i * 3 + 1] = Math.sin(x * 0.08 + t * 1.3) * 0.7 + Math.cos(z * 0.11 + t * 0.9) * 0.6 + Math.sin((x + z) * 0.2 + t * 2) * 0.2;
-    }
-    p.needsUpdate = true;
-    this.oceano.geometry.computeVertexNormals();
+    const U = this.oceano.material.uniforms;
+    U.t.value = this.t; U.fuoco.value = this.luceArancio.intensity; U.kaiju.value.copy(this.kaiju.position);
+    this.cielo.rotation.y = Math.sin(this.t * 0.01) * 0.05;
+    // lampi lontani tra le nubi: rari e brevi
+    this.prossimoLampo -= dt; if (this.prossimoLampo <= 0) { this.lampo = 1; this.prossimoLampo = rand(8, 17); }
+    this.lampo = Math.max(0, this.lampo - dt * 1.8);
+    U.lampo.value = this.lampo; this.cielo.material.color.setScalar(1 + this.lampo * 1.3); this.controluce.intensity = 3.4 + this.lampo * 5;
+    for (const f of this.incendi) f.userData.anima(this.t);
+    if (this.scintille) this.animaEffetti(dt);
     const r = this.pioggia.geometry.attributes.position;
     for (let i = 0; i < r.count; i += 2) {
       let y = r.array[i * 3 + 1] - dt * 45;
@@ -499,8 +463,27 @@ export class Combattimento {
       }
     }
     this.luceArancio.intensity = Math.max(0, this.luceArancio.intensity - dt * 50);
-    this.glowMat.emissiveIntensity = 1.8 + Math.sin(this.t * 3) * 0.5;
+    this.glowMat.emissiveIntensity = 1.05 + Math.sin(this.t * 3) * 0.3;
+    this.pelleMat.emissiveIntensity = 0.55 + Math.sin(this.t * 3) * 0.25;
     if (this.luceFaglia) { this.luceFaglia.intensity = 100 + Math.sin(this.t * 1.7) * 40; this.faglia.material.opacity = 0.7 + Math.sin(this.t * 2.3) * 0.2; }
+  }
+
+  animaEffetti(dt) {
+    this.scintille.anima(dt);
+    const st = this.stato, k = this.kaiju.position, piena = st.sincronia >= 100;
+    this.luciPugni.color.set(piena ? '#bff4ff' : '#1f7f9c').lerp(new THREE.Color('#5fe6ff'), piena ? 0.5 + 0.5 * Math.sin(this.t * 10) : st.sincronia / 100);
+    this.cabina.userData.anima(this.t, st.sincronia, st.kaijuHp, this.coloreKaiju);
+    const acceso = this.raggio > 0;
+    this.raggioMesh.visible = this.bagliorePlasma.visible = acceso;
+    if (acceso) {
+      const da = this.camera.localToWorld(new THREE.Vector3(0, -2.4, -2.5)), a = new THREE.Vector3(k.x, 10, k.z + 4.5);
+      this.raggioMesh.position.copy(da); this.raggioMesh.lookAt(a);
+      const g = Math.min(1, this.raggio * 4) * (0.85 + 0.15 * Math.sin(this.t * 60)); this.raggioMesh.scale.set(g, g, da.distanceTo(a));
+      this.bagliorePlasma.position.copy(a); this.bagliorePlasma.scale.setScalar(12 * g);
+    }
+    const at = st.attacco, vola = !st.finito && at && at.tipo === 'acido' && at.t < -90;
+    this.acido.visible = !!vola;
+    if (vola) this.acido.position.set(k.x, 15, k.z + 8).lerp(this.camera.position, clamp(1 - at.colpo / 0.35, 0, 0.93));
   }
 
   animaKaijuIdle() {
@@ -560,7 +543,8 @@ export class Combattimento {
     const sh = this.shake;
     this.camera.position.x += rand(-sh, sh); this.camera.position.y += rand(-sh, sh) * 0.6;
     this.camera.rotation.set(-0.05, 0, -off * 0.03);
-    if (this.raggio > 0) { this.raggio -= dt; this.luceArancio.intensity = 140; }
+    if (this.raggio > 0) { this.raggio -= dt; this.luceArancio.intensity = 60; }
+    this.luceArancio.color.set(this.raggio > 0 ? '#58c8ff' : '#ff8a3c');
   }
 
   aggiornaHud() {
@@ -618,15 +602,15 @@ export class Combattimento {
 
   posDemo() {
     const ritratto = innerWidth < innerHeight;
-    this.camera.position.set(ritratto ? -4 : -6, ritratto ? 12 : 9, ritratto ? 34 : 10);
-    this.camera.lookAt(0, ritratto ? 14 : 10, -20);
+    this.camera.position.set(ritratto ? -5 : -9, ritratto ? 7 : 6, ritratto ? 9 : 4);
+    this.camera.lookAt(ritratto ? 0 : -11, ritratto ? 4 : 9, -24);
   }
 
   resize() {
     this.camera.aspect = innerWidth / innerHeight;
     this.camera.fov = innerWidth < innerHeight ? 92 : 68;
     this.camera.updateProjectionMatrix();
-    if (this.demo) this.posDemo();
+    if (this.demo) this.posDemo(); else this.adattaCabina();
   }
 
   dispose() {
@@ -637,16 +621,4 @@ export class Combattimento {
   }
 
   render() { this.renderer.render(this.scene, this.camera); }
-}
-
-function creaTexFinestre() {
-  const c = document.createElement('canvas'); c.width = 64; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#000'; g.fillRect(0, 0, 64, 128);
-  for (let y = 4; y < 128; y += 8) for (let x = 4; x < 64; x += 8) {
-    if (Math.random() < 0.38) { g.fillStyle = Math.random() < 0.7 ? '#ffd9a0' : '#9fd8ff'; g.fillRect(x, y, 4, 4); }
-  }
-  const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1, 2);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
 }

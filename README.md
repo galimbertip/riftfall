@@ -19,6 +19,7 @@ Installabile come app dal browser (icona inclusa in `icons/`).
 ## Struttura
 - `index.html`, `css/style.css`
 - `js/main.js` flusso e schermate · `js/base.js` accademia 3D · `js/combat.js` cabina
+- `js/forme.js` attrezzi per modellare · `js/colossi.js` kaiju e robot · `js/mondo.js` cielo, mare, città, cabina · `js/icone.js` icone SVG
 - `js/data.js` personaggi e dialoghi · `js/figure.js` figure 3D · `js/version.js` versioni
 - `vendor/three.module.min.js` Three.js r170 (licenza MIT)
 - `ritratti/` ritratti da Arena

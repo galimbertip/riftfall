@@ -6,6 +6,8 @@ import { VERSIONE, STORIA_VERSIONI } from './version.js';
 import { PERSONAGGI, DIALOGHI, BATTUTE_RIPETUTE, PASSATI, ALTRE_CONVERSAZIONI, ALTRE_BATTUTE, NOMI_KAIJU, CITTA, RICORDI } from './data.js';
 import { Audio } from './audio.js';
 import { creaFigura } from './figure.js';
+import { ICONE } from './icone.js';
+import { texture } from './forme.js';
 import { Base } from './base.js';
 import { Combattimento } from './combat.js';
 
@@ -27,8 +29,19 @@ let scenaAttiva = null;
 function cambiaScena(nuova) { if (scenaAttiva && scenaAttiva.dispose) scenaAttiva.dispose(); scenaAttiva = nuova; }
 addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); scenaAttiva && scenaAttiva.resize && scenaAttiva.resize(); });
 
+// se il telefono fatica, abbassa da solo la nitidezza invece di andare a scatti
+let nitidezza = Math.min(devicePixelRatio, 2), lenti = 0, contati = 0;
+function regolaNitidezza(ms) {
+  if (ms > 250) return; // pagina appena riaperta o scena in caricamento
+  contati++; if (ms > 26) lenti++;
+  if (contati < 90) return;
+  if (lenti > 45 && nitidezza > 1) { nitidezza = Math.max(1, nitidezza - 0.35); renderer.setPixelRatio(nitidezza); }
+  contati = lenti = 0;
+}
+
 let ultimo = performance.now();
 function ciclo(t) {
+  regolaNitidezza(t - ultimo);
   const dt = Math.min(0.05, (t - ultimo) / 1000); ultimo = t;
   if (scenaAttiva) { scenaAttiva.update(dt); scenaAttiva.render(); }
   requestAnimationFrame(ciclo);
@@ -99,12 +112,15 @@ const STILI = { corti: 'Corti', rasati: 'Rasati', lunghi: 'Lunghi', raccolti: 'R
 class ScenaCreazione {
   constructor() {
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#0a0e15');
+    this.scene.background = texture('sfondo-creazione', 512, 512, (g, w) => { // alone freddo e pannelli, come in uno studio dell'accademia
+      g.fillStyle = '#0c131d'; g.fillRect(0, 0, w, w); const q = g.createRadialGradient(w * 0.66, w * 0.42, 10, w * 0.6, w * 0.45, w * 0.6); q.addColorStop(0, '#3a5872'); q.addColorStop(0.5, '#1b2b3c'); q.addColorStop(1, '#0a0f17'); g.fillStyle = q; g.fillRect(0, 0, w, w);
+      g.strokeStyle = 'rgba(140,190,230,0.07)'; g.lineWidth = 2; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(i * 34, 0); g.lineTo(i * 34, w); g.stroke(); }
+    }, { ripeti: false });
     this.camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
     this.scene.add(new THREE.HemisphereLight('#a6c4ff', '#3a2a1a', 2.2));
     const k = new THREE.DirectionalLight('#cfe8ff', 3); k.position.set(-3, 4, 4); this.scene.add(k);
     const r = new THREE.DirectionalLight('#ff8a3c', 3); r.position.set(3, 3, -3); this.scene.add(r);
-    const piatt = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.12, 40), new THREE.MeshStandardMaterial({ color: '#1b2230', metalness: 0.7, roughness: 0.3 }));
+    const piatt = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 0.12, 40), new THREE.MeshPhongMaterial({ color: '#3a4654', shininess: 60 }));
     piatt.position.y = -0.06; this.scene.add(piatt);
     const anello = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.02, 6, 60), new THREE.MeshBasicMaterial({ color: '#29d4ff' }));
     anello.rotation.x = Math.PI / 2; this.scene.add(anello);
@@ -696,7 +712,7 @@ function gameOver(titolo, testo) {
 
 // ---------- audio ----------
 const btnAudio = $('#btn-audio');
-const iconaAudio = () => { btnAudio.textContent = Audio.muto ? '🔇' : '🔊'; };
+const iconaAudio = () => { btnAudio.innerHTML = Audio.muto ? ICONE.muto : ICONE.audio; };
 btnAudio.onclick = () => { Audio.alterna(); iconaAudio(); };
 iconaAudio();
 
