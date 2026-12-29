@@ -2,6 +2,12 @@
 
 Formato: V.major.minor.patch. La stessa storia è in `js/version.js` e si vede nel gioco (menu → Storia delle versioni).
 
+## V.0.4.0 — 2026-12-29
+- Kaiju, robot e pugni meccanici rifatti; ora si combatte da dentro la cabina.
+- Nuovi cielo, mare, città e incendi; plasma e acido finalmente visibili.
+- Hangar illuminato con il robot intero e persone dall'aspetto umano.
+- Scritte più leggibili e pulsanti più grandi; se il gioco rallenta, la nitidezza si riduce da sola.
+
 ## V.0.3.1 — 2026-12-21
 - Quando l'app si aggiorna non cancella più le copie offline delle altre app GPverse (stanno tutte su galimbertip.github.io e condividono le cache)
 

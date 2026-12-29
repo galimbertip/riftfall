@@ -5,9 +5,19 @@
 //  e aggiorna VERSIONE. La stessa storia è in CHANGELOG.md.
 // ============================================================
 
-export const VERSIONE = 'V.0.3.1';
+export const VERSIONE = 'V.0.4.0';
 
 export const STORIA_VERSIONI = [
+  {
+    versione: 'V.0.4.0',
+    data: '2026-12-29',
+    note: [
+      "Kaiju, robot e pugni meccanici rifatti; ora si combatte da dentro la cabina.",
+      "Nuovi cielo, mare, città e incendi; plasma e acido finalmente visibili.",
+      "Hangar illuminato con il robot intero e persone dall'aspetto umano.",
+      "Scritte più leggibili e pulsanti più grandi; se il gioco rallenta, la nitidezza si riduce da sola.",
+    ],
+  },
   {
     versione: 'V.0.3.1',
     data: '2026-12-21',
